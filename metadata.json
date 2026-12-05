@@ -1,0 +1,6 @@
+{
+  "name": "Atlas",
+  "description": "A personal library of everything worth remembering.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

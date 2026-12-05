@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Atlas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F7F8F6;--surface:#FFFFFF;--line:#E7EBE7;--forest:#294638;--ink:#252B27;--mute:rgba(37,43,39,.58);--tint:rgba(41,70,56,.09);
+--sans:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display','Inter',system-ui,'Segoe UI',sans-serif;
+--sh:0 1px 2px rgba(37,43,39,.04),0 2px 8px rgba(37,43,39,.04);--shh:0 2px 4px rgba(37,43,39,.05),0 12px 30px rgba(37,43,39,.10);--ease:cubic-bezier(.2,.7,.2,1);box-sizing:border-box;color-scheme:light}
+*,*::before,*::after{box-sizing:inherit}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+body{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;transition:background-color .15s,color .15s,transform .15s var(--ease),box-shadow .2s,border-color .15s}
+button:active{transform:scale(.97)}
+:focus-visible{outline:2px solid var(--forest);outline-offset:2px}
+h1,h2,h3{font-family:var(--sans);font-weight:600;margin:0;line-height:1.2;letter-spacing:-.015em}
+.app{display:grid;grid-template-columns:248px 1fr;min-height:100vh}
+.side{position:sticky;top:0;height:100vh;padding:22px 12px 18px;border-right:1px solid var(--line);background:rgba(240,243,239,.78);-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);display:flex;flex-direction:column;gap:22px;overflow:auto}
+.brand{display:flex;align-items:center;gap:10px;padding:0 8px}
+.brand b{font-size:19px;font-weight:650;letter-spacing:-.02em}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav button{display:flex;align-items:center;gap:10px;padding:8px 10px;border:0;background:none;border-radius:9px;text-align:left;color:var(--ink);font-size:14px;font-weight:500}
+.nav button svg{color:var(--mute);transition:color .15s}
+.nav button:hover{background:rgba(37,43,39,.06)}
+.nav button.on{background:rgba(41,70,56,.13);color:var(--forest);font-weight:600}
+.nav button.on svg{color:var(--forest)}
+.nav .ct{margin-left:auto;font-size:12px;color:var(--mute);font-weight:500}
+.side small{margin-top:auto;padding:0 10px;color:var(--mute);font-size:12.5px;line-height:1.4}
+.main{min-width:0}
+.top{display:flex;gap:12px;align-items:center;padding:12px 40px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(247,248,246,.78);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);z-index:5}
+.search{flex:1;max-width:460px;display:flex;align-items:center;gap:8px;border-radius:10px;padding:0 12px;background:rgba(37,43,39,.06);color:var(--mute);transition:background-color .15s,box-shadow .2s}
+.search input{flex:1;border:0;background:none;padding:8px 0;outline:0;color:var(--ink)}
+.search input::placeholder{color:var(--mute)}
+.search:focus-within{background:var(--surface);box-shadow:0 0 0 1px var(--line),0 0 0 4px rgba(41,70,56,.14)}
+.page{padding:40px 40px 80px;max-width:1440px;animation:fadein .28s var(--ease)}
+@keyframes fadein{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 16px;border:0;background:var(--forest);color:#fff;border-radius:10px;font-weight:500;font-size:14px;box-shadow:0 1px 2px rgba(41,70,56,.25)}
+.btn:hover{background:#1f372b}
+.btn.ghost{background:var(--tint);color:var(--forest);box-shadow:none}
+.btn.ghost:hover{background:rgba(41,70,56,.15)}
+.btn.sm{padding:6px 12px;font-size:13px;border-radius:8px}
+.btn.danger{background:rgba(192,57,43,.1);color:#B3382B;box-shadow:none}
+.btn.danger:hover{background:rgba(192,57,43,.18)}
+.ibtn{border:0;background:none;padding:6px;border-radius:8px;display:inline-flex;color:var(--forest)}
+.ibtn:hover{background:var(--tint)}
+.menu{display:none;color:var(--ink)}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;margin-bottom:28px;flex-wrap:wrap}
+.head h1{font-size:34px;font-weight:700;letter-spacing:-.025em}
+.head p{margin:6px 0 0;color:var(--mute);max-width:52ch}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--sh);margin-bottom:40px}
+.stat{padding:20px 24px}
+.stat+.stat{border-left:1px solid var(--line)}
+.stat b{display:block;font-size:34px;font-weight:700;line-height:1.1;letter-spacing:-.025em;color:var(--forest)}
+.stat span{color:var(--mute);font-size:13px}
+.cols{display:grid;grid-template-columns:1.2fr 1fr;gap:48px;margin-bottom:44px}
+.sec h2{font-size:20px;margin-bottom:2px}
+.sec>p{margin:0 0 12px;color:var(--mute);font-size:13px}
+.row{display:flex;gap:14px;align-items:center;justify-content:space-between;width:100%;padding:13px 18px;border:1px solid var(--line);border-top-width:0;background:var(--surface);text-align:left;font-size:15px}
+.row:first-of-type{border-top-width:1px;border-radius:14px 14px 0 0}
+.row:last-of-type{border-radius:0 0 14px 14px;box-shadow:var(--sh)}
+.row:only-of-type{border-radius:14px}
+.row:hover{background:#FAFBFA}
+.row::after{content:'';width:7px;height:7px;border-right:1.5px solid rgba(37,43,39,.3);border-top:1.5px solid rgba(37,43,39,.3);transform:rotate(45deg);flex:none;margin-left:-4px}
+.row .t{font-weight:500;flex:1}
+.row .m{color:var(--mute);font-size:12.5px;white-space:nowrap}
+.cat-row>span:first-child{flex:1}
+.cat-row .bar{height:4px;background:var(--bg);border-radius:4px;margin-top:8px;overflow:hidden}
+.cat-row .bar i{display:block;height:100%;background:var(--forest);border-radius:4px;opacity:.85;transition:width .4s var(--ease)}
+.feat{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:20px}
+.card{display:flex;flex-direction:column;gap:8px;padding:20px;background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--sh);cursor:pointer;text-align:left;transition:transform .2s var(--ease),box-shadow .2s,border-color .2s}
+.card:hover{transform:translateY(-2px);box-shadow:var(--shh)}
+.card h3{font-size:17px;line-height:1.3}
+.card.big h3{font-size:22px}
+.card p{margin:0;color:var(--mute);font-size:14px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.cat{display:inline-flex;align-self:flex-start;background:var(--tint);color:var(--forest);padding:2px 10px;border-radius:99px;font-size:12px;font-weight:600}
+.card .foot{margin-top:auto;display:flex;justify-content:space-between;align-items:center;color:var(--mute);font-size:12.5px;padding-top:6px}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.tag{border:0;background:rgba(37,43,39,.06);padding:2px 10px;border-radius:99px;font-size:12.5px;color:var(--ink)}
+button.tag:hover{background:var(--tint);color:var(--forest)}
+.tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:24px}
+select,input.f,textarea{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:9px 12px;width:100%;transition:border-color .15s,box-shadow .2s}
+select{appearance:none;-webkit-appearance:none;padding-right:34px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23252B27' stroke-opacity='.55' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center}
+select:focus,input.f:focus,textarea:focus{outline:0;border-color:var(--forest);box-shadow:0 0 0 4px rgba(41,70,56,.14)}
+.tools select{width:auto}
+.tools .n{margin-left:auto;color:var(--mute);font-size:13px}
+.empty{padding:56px 0;text-align:center;color:var(--mute)}
+.empty h3{font-size:19px;color:var(--ink);margin-bottom:4px}
+.empty .btn{margin-top:16px}
+.note{max-width:700px}
+.note .back{margin-bottom:22px}
+.note h1{font-size:36px;font-weight:700;letter-spacing:-.025em;margin:12px 0 10px}
+.note .lead{font-size:18px;line-height:1.45;color:var(--mute);margin:0 0 20px}
+.note .body p{font-size:17px;line-height:1.65;margin:0 0 1em}
+.note .meta{display:flex;gap:18px;flex-wrap:wrap;color:var(--mute);font-size:13px;margin:18px 0 24px}
+.refl{background:var(--tint);border-radius:16px;padding:18px 22px;margin:28px 0}
+.refl h2,.nsec h2{font-size:18px;margin-bottom:8px}
+.refl p{font-size:16.5px;line-height:1.55;margin:0}
+.nsec{margin-top:28px}
+.nsec ul{margin:0;padding-left:20px;color:var(--mute)}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.conn{padding:18px 20px;margin-bottom:12px;background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--sh)}
+.conn h3{font-size:17px;cursor:pointer;display:inline-block}
+.conn h3:hover{color:var(--forest)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.chip{border:0;color:var(--forest);background:var(--tint);padding:4px 12px;border-radius:99px;font-size:13px;font-weight:500}
+.chip.sug{background:none;box-shadow:inset 0 0 0 1px rgba(37,43,39,.22);color:var(--mute)}
+.chip:hover{background:rgba(41,70,56,.16);color:var(--forest)}
+.lbl{color:var(--mute);font-size:13px;margin-right:4px}
+.catcard{display:flex;flex-direction:column;gap:6px;padding:20px;border:1px solid var(--line);background:var(--surface);border-radius:16px;box-shadow:var(--sh)}
+.catcard h3{font-size:19px}
+.catcard .n{color:var(--mute);font-size:13px;margin-bottom:8px}
+.addcat{display:flex;gap:10px;max-width:440px;margin-bottom:24px}
+.setrow{display:flex;justify-content:space-between;gap:24px;align-items:center;padding:16px 20px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-top-width:0}
+.head+.setrow{border-top-width:1px;border-radius:16px 16px 0 0}
+.setrow:last-child{border-radius:0 0 16px 16px;box-shadow:var(--sh)}
+.setrow p{margin:2px 0 0;color:var(--mute);font-size:13px}
+.setrow input,.setrow select{width:220px}
+.modal{position:fixed;inset:0;background:rgba(37,43,39,.32);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);z-index:30;display:flex;justify-content:center;align-items:flex-start;overflow:auto;padding:5vh 16px;animation:fadein .2s}
+.sheet{background:var(--bg);border:1px solid var(--line);border-radius:20px;box-shadow:0 24px 60px rgba(37,43,39,.22);width:100%;max-width:680px;padding:28px;animation:sheetin .26s var(--ease)}
+@keyframes sheetin{from{opacity:0;transform:scale(.97) translateY(8px)}to{opacity:1;transform:none}}
+.sheet h2{font-size:24px;font-weight:700;margin-bottom:18px}
+.fld{margin-bottom:14px}
+.fld label{display:block;font-size:13px;font-weight:600;margin-bottom:5px}
+.fld textarea{min-height:90px;resize:vertical}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.rel{max-height:140px;overflow:auto;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:8px 12px}
+.rel label{display:flex;gap:8px;font-weight:400;font-size:14px;padding:3px 0;margin:0}
+input[type=checkbox]{accent-color:var(--forest)}
+.err{color:#B3382B;font-size:13px;margin:-8px 0 12px}
+.scrim{display:none}
+@media(max-width:900px){.feat{grid-template-columns:1fr 1fr}.feat .big{grid-column:1/-1}.cols{grid-template-columns:1fr;gap:36px}}
+@media(max-width:820px){
+.app{grid-template-columns:1fr}
+.side{position:fixed;z-index:20;left:0;top:0;width:272px;transform:translateX(-100%);transition:transform .25s var(--ease);padding-top:calc(22px + env(safe-area-inset-top,0px));background:rgba(243,245,242,.92);box-shadow:none}
+.side.open{transform:none;box-shadow:0 0 40px rgba(37,43,39,.18)}
+.scrim.show{display:block;position:fixed;inset:0;background:rgba(37,43,39,.3);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);z-index:15}
+.menu{display:inline-flex}
+.top{padding:10px 14px}
+.page{padding:24px 16px 64px}
+.head h1,.note h1{font-size:28px}
+.stat{padding:16px}.stat b{font-size:28px}
+.feat{grid-template-columns:1fr}
+.two{grid-template-columns:1fr}
+.top .btn span{display:none}
+.sheet{padding:20px}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+:root{--toph:64px}
+.epage{padding-top:14px}
+.etool{position:sticky;top:var(--toph);z-index:4;display:flex;align-items:center;gap:8px;padding:10px 0;margin-bottom:10px;background:rgba(247,248,246,.82);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);max-width:760px;margin-left:auto;margin-right:auto}
+.etool .sp{flex:1}
+.ss{font-size:12.5px;color:var(--mute);min-width:64px;text-align:right;transition:color .2s,opacity .2s}
+.ss.unsaved{color:var(--ink)}.ss.saving{opacity:.7}
+.editor{max-width:760px;margin:0 auto}
+.etitle{width:100%;border:0;background:none;outline:0;font-size:34px;font-weight:700;letter-spacing:-.025em;padding:6px 0;line-height:1.2}
+.etitle::placeholder,.esum::placeholder,.ebody::placeholder{color:rgba(37,43,39,.32)}
+.emeta{display:flex;gap:16px;flex-wrap:wrap;color:var(--mute);font-size:13px;margin-bottom:6px}
+.esum{width:100%;border:0;background:none;outline:0;resize:none;overflow:hidden;font-size:17px;color:var(--mute);padding:6px 0 4px;line-height:1.45}
+.esec{margin-top:28px}
+.esec>h2{font-size:13px;font-weight:600;color:var(--mute);margin:0 0 8px 4px;letter-spacing:0}
+.group,.srcs{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--sh)}
+.srcs{border-radius:14px;overflow:hidden}
+.prow{display:flex;gap:16px;align-items:center;padding:8px 16px;min-height:48px}
+.prow+.prow{border-top:1px solid var(--line)}
+.prow>label{width:76px;flex:none;color:var(--mute);font-size:14px}
+.prow select{border:0;background-color:transparent;padding-left:0;width:auto;font-weight:500;color:var(--forest)}
+.prow select:focus{box-shadow:none}
+.tagin{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:1}
+.tagin input{border:0;outline:0;background:none;min-width:120px;flex:1;padding:4px 0}
+.tchip{display:inline-flex;align-items:center;background:var(--tint);color:var(--forest);padding:2px 4px 2px 10px;border-radius:99px;font-size:13px;font-weight:500}
+.tchip button{border:0;background:none;color:inherit;opacity:.55;padding:0 6px;font-size:16px;line-height:1.2;border-radius:99px}
+.tchip button:hover{opacity:1}
+.paper{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--sh);padding:18px 22px;transition:box-shadow .2s,border-color .2s}
+.paper:focus-within{border-color:rgba(41,70,56,.4);box-shadow:0 0 0 4px rgba(41,70,56,.10)}
+.paper.tint{background:var(--tint);box-shadow:none;border-color:transparent}
+.paper.tint:focus-within{background:rgba(41,70,56,.06)}
+.ebody{display:block;width:100%;border:0;background:none;outline:0;resize:none;overflow:hidden;font-size:17px;line-height:1.65;padding:0;min-height:260px}
+.erefl{min-height:90px}
+.srow{display:grid;grid-template-columns:1fr 130px 32px;gap:8px;padding:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;margin-bottom:8px;align-items:center}
+.srow .surl{grid-column:1/3}
+.efoot{margin:32px 0 0;color:var(--mute);font-size:13px;text-align:center}
+.src{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:11px 16px}
+.src+.src{border-top:1px solid var(--line)}
+.src a{color:var(--forest);font-weight:500;text-decoration:none}.src a:hover{text-decoration:underline}
+.stype{background:var(--tint);color:var(--forest);padding:1px 9px;border-radius:99px;font-size:12px;font-weight:600}
+.shost{color:var(--mute);font-size:12.5px;margin-left:auto}
+@media(max-width:820px){:root{--toph:57px}.etitle,.etool+.editor .etitle{font-size:28px}.srow{grid-template-columns:1fr 32px}.srow select,.srow .surl{grid-column:1}.paper{padding:16px}.prow{flex-wrap:wrap;gap:4px 16px}}
+/* ---- Spacing & focus polish (shared scale: 4 / 8 / 12 / 16 / 24 / 32 / 40) ---- */
+:root{--sp1:4px;--sp2:8px;--sp3:12px;--sp4:16px;--sp5:24px;--sp6:32px;--sp7:40px;--ring:0 0 0 3px rgba(41,70,56,.16)}
+:focus-visible{outline:2px solid rgba(41,70,56,.6);outline-offset:3px}
+select,input.f,textarea{padding:12px 16px;line-height:1.4}
+select{padding-right:38px;background-position:right 15px center}
+select:focus,input.f:focus,textarea:focus{border-color:rgba(41,70,56,.55);box-shadow:var(--ring)}
+.search{padding:0 16px;gap:10px}
+.search input{padding:10px 0}
+.search:focus-within{box-shadow:0 0 0 1px rgba(41,70,56,.35),var(--ring)}
+.btn{padding:10px 18px;gap:8px}
+.btn.sm{padding:7px 14px}
+.ibtn{padding:7px}
+.actions{gap:var(--sp3)}
+.top{gap:var(--sp4)}
+.head{gap:var(--sp5);margin-bottom:var(--sp6)}
+.tools{gap:var(--sp3);margin-bottom:var(--sp5)}
+.grid{gap:var(--sp5)}
+.feat{gap:var(--sp5)}
+.cols{gap:var(--sp7)}
+.stat{padding:22px 26px}
+.sec>p{margin-bottom:var(--sp4)}
+.row{padding:14px 20px}
+.card{gap:10px;padding:22px}
+.card .foot{padding-top:var(--sp2)}
+.tags{gap:var(--sp2)}
+.tag{padding:3px 11px}
+.empty{padding:64px 0}
+.empty .btn{margin-top:var(--sp5)}
+.note .back{margin-bottom:var(--sp5)}
+.note h1+.actions{margin-top:var(--sp4)}
+.note .meta{margin:var(--sp4) 0 var(--sp5)}
+.nsec{margin-top:var(--sp6)}
+.nsec h2,.refl h2{margin-bottom:var(--sp3)}
+.refl{padding:20px 24px;margin:var(--sp6) 0}
+.src{padding:13px 20px}
+.conn{padding:20px 22px;margin-bottom:var(--sp4)}
+.chips{gap:var(--sp2);margin-top:var(--sp3)}
+.chip{padding:5px 14px}
+.catcard{padding:22px;gap:var(--sp2)}
+.catcard .n{margin-bottom:var(--sp3)}
+.addcat{gap:var(--sp3);margin-bottom:var(--sp5)}
+.setrow{padding:18px 22px;gap:var(--sp5)}
+.setrow p{margin-top:var(--sp1)}
+.epage{padding-top:var(--sp4)}
+.etool{gap:var(--sp3);padding:var(--sp3) 0;margin-bottom:var(--sp3)}
+.ss{margin-right:var(--sp1)}
+.etitle{padding:var(--sp2) 0}
+.emeta{gap:var(--sp4);margin:var(--sp1) 0 var(--sp3)}
+.esum{padding:var(--sp2) 0}
+.esec{margin-top:var(--sp7)}
+.esec>h2{margin:0 0 var(--sp3) var(--sp1)}
+.prow{padding:var(--sp3) var(--sp4) var(--sp3) 20px;min-height:52px;gap:var(--sp5);transition:background-color .15s}
+.prow:focus-within{background:rgba(41,70,56,.035)}
+.prow:first-child{border-radius:15px 15px 0 0}.prow:last-child{border-radius:0 0 15px 15px}
+.prow>label{width:80px}
+.tagin{gap:var(--sp2)}
+.tagin input{padding:6px 0}
+.tchip{padding:3px 6px 3px 12px}
+.paper{padding:22px 26px}
+.ebody{line-height:1.7;min-height:280px}
+.srow{padding:var(--sp3);gap:10px;margin-bottom:var(--sp3)}
+.srow+.btn,.srow~.btn{margin-top:var(--sp1)}
+.efoot{margin-top:var(--sp7)}
+@media(max-width:820px){
+.page{padding:var(--sp5) var(--sp4) 72px}
+.top{padding:10px var(--sp4);gap:var(--sp3)}
+.stat{padding:var(--sp4)}
+.paper{padding:var(--sp4) 18px}
+.esec{margin-top:var(--sp6)}
+.prow{padding:var(--sp3) var(--sp4);gap:var(--sp1) var(--sp4)}
+.etool{gap:var(--sp2)}
+.cols{gap:var(--sp6)}
+.setrow{padding:var(--sp4)}
+}
+/* ---- Library ---- */
+.acts{display:inline-flex;gap:2px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:12px 16px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-size:14px;font-weight:500;line-height:1.4}
+.pill:hover{border-color:rgba(41,70,56,.35)}
+.pill.on{background:var(--tint);color:var(--forest);border-color:rgba(41,70,56,.35)}
+.seg{display:inline-flex;background:rgba(37,43,39,.06);border-radius:10px;padding:3px;gap:2px}
+.seg button{border:0;background:none;padding:9px 13px;border-radius:8px;color:var(--mute);display:inline-flex}
+.seg button.on{background:var(--surface);color:var(--forest);box-shadow:0 1px 3px rgba(37,43,39,.14)}
+.qchip{display:inline-flex;align-items:center;gap:4px;background:var(--tint);color:var(--forest);padding:8px 6px 8px 14px;border-radius:10px;font-size:13.5px;font-weight:500}
+.qchip button{border:0;background:none;color:inherit;opacity:.6;font-size:17px;line-height:1;padding:0 8px}
+.qchip button:hover{opacity:1}
+.ftags{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:-8px 0 24px}
+.fchip{border:1px solid var(--line);background:var(--surface);padding:5px 12px;border-radius:99px;font-size:13px;color:var(--ink)}
+.fchip i{font-style:normal;opacity:.5;margin-left:6px;font-size:12px}
+.fchip:hover:not(:disabled){border-color:rgba(41,70,56,.4);color:var(--forest)}
+.fchip.on{background:var(--forest);border-color:var(--forest);color:#fff}
+.fchip:disabled{opacity:.4;cursor:default}
+.fchip.more{background:none;border-style:dashed;color:var(--mute)}
+.llist{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--sh);overflow:hidden}
+.lrow{display:grid;grid-template-columns:minmax(0,1fr) auto 100px auto;gap:20px;align-items:center;padding:14px 20px;cursor:pointer;transition:background-color .15s}
+.lrow+.lrow{border-top:1px solid var(--line)}
+.lrow:hover{background:#FAFBFA}
+.ltitle{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lprev{font-size:13.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.lmeta{display:flex;gap:12px;align-items:center;justify-content:flex-end}
+.ltags{font-size:12.5px;color:var(--mute);white-space:nowrap}
+.ldate{font-size:12.5px;color:var(--mute);text-align:right;white-space:nowrap}
+@media(max-width:1100px){.ltags{display:none}}
+@media(max-width:820px){
+.lrow{grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;padding:14px 16px}
+.lrow .lmeta{grid-column:1;grid-row:2;justify-content:flex-start}
+.lrow .ldate{grid-column:2;grid-row:2}
+.lrow .acts{grid-column:2;grid-row:1}
+.tools .n{margin-left:0;order:9}
+.seg{margin-left:auto}
+}
+/* ---- Related notes ---- */
+.rlist{background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh);margin-bottom:var(--sp3);overflow:hidden}
+.ritem{display:flex;align-items:center;gap:var(--sp2);padding:4px 10px 4px 4px}
+.ritem+.ritem{border-top:1px solid var(--line)}
+.ropen{flex:1;min-width:0;display:flex;align-items:center;gap:var(--sp3);padding:10px 14px;border:0;background:none;text-align:left;border-radius:10px;font-size:15px}
+.ropen:hover{background:var(--tint)}
+.ropen .rt,.ropt .rt{flex:1;min-width:0;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ropen .cat,.ropt .cat{flex:none}
+.rempty{padding:16px 20px;color:var(--mute);font-size:14px}
+.rsearch{position:relative}
+.rsearch>svg{position:absolute;left:16px;top:50%;transform:translateY(-50%);color:var(--mute);pointer-events:none}
+.rsearch input{padding-left:44px}
+.rdrop{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:8;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shh);padding:6px;max-height:300px;overflow:auto}
+.ropt{display:flex;align-items:center;gap:var(--sp3);width:100%;padding:10px 12px;border:0;background:none;border-radius:9px;text-align:left;font-size:15px}
+.ropt.on{background:var(--tint)}
+.rnone{padding:12px;color:var(--mute);font-size:14px}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+<script>
+const {useState,useEffect,useMemo,useRef}=React;
+const html=htm.bind(React.createElement);
+
+/* ---------- Data & storage ---------- */
+const KEY='atlas.v1';
+const DEFAULT_CATS=['Art & Culture','History & Society','Psychology','Philosophy','Technology','Languages','Sciences','General Knowledge'];
+const SAMPLE=[
+{id:'n1',title:'Wabi-sabi and the beauty of impermanence',desc:'A Japanese aesthetic that finds value in what is modest, worn and unfinished.',cat:'Art & Culture',tags:['aesthetics','japan','design'],
+content:'Wabi-sabi grew out of Zen Buddhism and the tea ceremony. Wabi points to a quiet, rustic simplicity; sabi to the beauty that arrives with age and weathering.\n\nA cracked bowl is not hidden but honoured. The practice of kintsugi, mending ceramics with gold lacquer, makes the repair part of the object\'s story.',
+reflection:'I keep chasing polish in my own work. Perhaps the rough draft deserves more patience than I give it.',sources:'Leonard Koren, Wabi-Sabi for Artists, Designers, Poets & Philosophers\nOkakura Kakuzo, The Book of Tea',related:['n4'],created:'2026-09-14T10:00:00',updated:'2026-11-20T18:30:00',fav:true},
+{id:'n2',title:'The printing press and the reorganisation of attention',desc:'How movable type changed who could read, argue and remember.',cat:'History & Society',tags:['history','media','europe'],
+content:'Around 1450 Johannes Gutenberg combined a hand mould, oil-based ink and a screw press adapted from wine making. Books that took months to copy could now be produced in days.\n\nWithin a few decades pamphlets circulated across Europe. Ideas, including Luther\'s, moved faster than authorities could respond.',
+reflection:'Every new medium seems to arrive with a panic about attention. It is useful to ask what each one actually rewired.',sources:'Elizabeth Eisenstein, The Printing Press as an Agent of Change',related:['n5'],created:'2026-10-02T09:15:00',updated:'2026-11-02T08:00:00',fav:false},
+{id:'n3',title:'Spaced repetition and the forgetting curve',desc:'Memory fades predictably, and review at widening intervals counters it.',cat:'Psychology',tags:['memory','learning'],
+content:'Hermann Ebbinghaus measured his own memory in the 1880s and found that retention drops steeply within hours, then levels off. Each successful recall flattens the curve.\n\nReviewing just before forgetting is the efficient moment: one day, three days, a week, a month.',
+reflection:'Notes I never revisit are only storage. This library should bring things back to me.',sources:'Ebbinghaus, Memory: A Contribution to Experimental Psychology (1885)',related:['n8'],created:'2026-10-18T20:00:00',updated:'2026-11-28T21:10:00',fav:true},
+{id:'n4',title:'The Stoic dichotomy of control',desc:'Separate what is up to you from what is not, and spend effort on the first.',cat:'Philosophy',tags:['stoicism','ethics','practice'],
+content:'Epictetus opens the Enchiridion by dividing the world: some things are up to us, such as judgement and intention, and some are not, such as reputation, health and other people.\n\nPeace comes from aiming effort at the former and accepting the latter.',
+reflection:'Useful in traffic and in deadlines. Harder when the outcome is something I care about deeply.',sources:'Epictetus, Enchiridion\nMarcus Aurelius, Meditations',related:['n1'],created:'2026-08-30T07:45:00',updated:'2026-10-11T07:45:00',fav:false},
+{id:'n5',title:'The Memex: Vannevar Bush\'s linked library',desc:'A 1945 essay imagined a desk that stores books and joins them by trails of association.',cat:'Technology',tags:['history','knowledge','hypertext'],
+content:'In "As We May Think", Bush described the memex, a mechanised desk holding a person\'s books, records and letters. Its key feature was the associative trail: two items could be joined and later retraced.\n\nHe argued the mind works by association, not by alphabetical index, so tools should too.',
+reflection:'This is nearly the brief for Atlas. The connections matter as much as the notes.',sources:'Vannevar Bush, As We May Think, The Atlantic (July 1945)',related:['n2','n8'],created:'2026-11-05T11:20:00',updated:'2026-11-30T09:00:00',fav:true},
+{id:'n6',title:'Portuguese false friends worth remembering',desc:'Words that look like English but mean something else entirely.',cat:'Languages',tags:['portuguese','vocabulary'],
+content:'Pretender means to intend, not to pretend. Exquisito in Spanish and esquisito in Portuguese mean odd, not exquisite. Atualmente means currently, not actually.\n\nParente is a relative, not a parent. Pasta can mean a folder or a briefcase.',
+reflection:'Group them by sentence, not by list. I remember an embarrassing mistake far better than a table.',sources:'Personal notes from conversation classes',related:[],created:'2026-11-12T16:00:00',updated:'2026-11-12T16:00:00',fav:false},
+{id:'n7',title:'Why the sky is blue',desc:'Rayleigh scattering sends short wavelengths across the whole sky.',cat:'Sciences',tags:['physics','light'],
+content:'Air molecules scatter sunlight, and scattering strength rises steeply as wavelength shortens. Blue light is scattered far more than red, so it reaches your eyes from every direction.\n\nViolet scatters even more, but the sun emits less of it and our eyes are less sensitive to it. At sunset the long path through air removes the blue and leaves red.',
+reflection:'A good example of an obvious question whose honest answer takes three ideas.',sources:'Lord Rayleigh, On the Light from the Sky (1871)',related:[],created:'2026-09-03T13:30:00',updated:'2026-09-03T13:30:00',fav:false},
+{id:'n8',title:'Zettelkasten: Luhmann\'s slip-box',desc:'A note system built from small, linked cards that talks back to its owner.',cat:'General Knowledge',tags:['method','knowledge','learning'],
+content:'Sociologist Niklas Luhmann kept about 90,000 index cards, each holding one idea and a numbered address. New cards were placed beside related ones and cross-referenced.\n\nHe wrote some seventy books and hundreds of articles, crediting the box as a conversation partner.',
+reflection:'One idea per note, in my own words. The links do the thinking afterwards.',sources:'Sönke Ahrens, How to Take Smart Notes',related:['n3','n5'],created:'2026-11-22T19:00:00',updated:'2026-12-01T22:00:00',fav:false}];
+const REFT=n=>/Personal|conversation/i.test(n)?'Other':/Atlantic/.test(n)?'Article':/\(1[89]\d\d\)/.test(n)?'Paper':'Book';
+const mig=n=>{const o={...n,tags:n.tags||[],related:n.related||[],desc:n.desc||'',content:n.content||'',reflection:n.reflection||''};
+  if(!Array.isArray(o.refs))o.refs=String(o.sources||'').split('\n').map(x=>x.trim()).filter(Boolean).map((x,i)=>({id:'r'+i,name:x,url:'',type:REFT(x)}));
+  delete o.sources;return o};
+const DEFAULT={notes:SAMPLE.map(mig),cats:DEFAULT_CATS,settings:{name:'',sort:'updated',view:'grid'}};
+const fixRel=ns=>{const ids=new Set(ns.map(n=>n.id));const m={};ns.forEach(n=>{m[n.id]=new Set()});ns.forEach(n=>n.related.forEach(r=>{if(r!==n.id&&ids.has(r)){m[n.id].add(r);m[r].add(n.id)}}));return ns.map(n=>({...n,related:[...m[n.id]]}))};
+const load=()=>{let r=null;try{r=localStorage.getItem(KEY);if(r){const d=JSON.parse(r);if(d&&Array.isArray(d.notes))return{...DEFAULT,...d,notes:fixRel(d.notes.map(mig)),cats:Array.isArray(d.cats)&&d.cats.length?d.cats:DEFAULT_CATS,settings:{...DEFAULT.settings,...d.settings}}}}catch(e){try{if(r)localStorage.setItem(KEY+'.corrupt',r)}catch(_){}}return JSON.parse(JSON.stringify(DEFAULT))};
+const save=d=>{try{localStorage.setItem(KEY,JSON.stringify(d));return true}catch(e){return false}};
+const fmt=s=>new Date(s).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+const nowIso=()=>new Date().toISOString();
+
+/* ---------- Small components ---------- */
+const P={home:'M3 11l9-8 9 8M5 10v10h14V10',lib:'M4 4v16M9 4v16M14 5l5 15',cat:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',con:'M4 6a2 2 0 104 0 2 2 0 10-4 0M16 18a2 2 0 104 0 2 2 0 10-4 0M7.5 7.5l9 9',star:'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',set:'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',search:'M11 4a7 7 0 100 14 7 7 0 000-14M16 16l4 4',plus:'M12 5v14M5 12h14',menu:'M4 7h16M4 12h16M4 17h16',back:'M15 5l-7 7 7 7',trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',x:'M6 6l12 12M6 18L18 6',list:'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',edit:'M4 20h4L19 9l-4-4L4 16zM13 7l4 4'};
+const Ic=({n,fill,s=18})=>html`<svg width=${s} height=${s} viewBox="0 0 24 24" fill=${fill?'currentColor':'none'} stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${P[n]}/></svg>`;
+const Compass=()=>html`<svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#294638"/><circle cx="16" cy="16" r="9.5" fill="none" stroke="#F7F8F6" stroke-opacity=".8" stroke-width="1.4"/><path d="M20.5 11.5L17.8 17.8 11.5 20.5 14.2 14.2z" fill="#F7F8F6"/></svg>`;
+
+const prev=n=>{const c=(n.content||'').replace(/\s+/g,' ').trim();return c?(c.length>170?c.slice(0,170).trimEnd()+'…':c):n.desc||''};
+const Card=({n,onOpen,onFav,onEdit,big})=>html`<article class=${'card'+(big?' big':'')} tabIndex="0" onClick=${()=>onOpen(n.id)} onKeyDown=${e=>{if(e.key==='Enter'&&e.target===e.currentTarget)onOpen(n.id)}}>
+  <span class="cat">${n.cat}</span><h3>${n.title}</h3><p>${prev(n)}</p>
+  ${n.tags.length>0&&html`<div class="tags">${n.tags.slice(0,3).map(t=>html`<span class="tag" key=${t}>#${t}</span>`)}${n.tags.length>3&&html`<span class="tag">+${n.tags.length-3}</span>`}</div>`}
+  <div class="foot"><span>Updated ${fmt(n.updated)}</span><span class="acts">${onEdit&&html`<button class="ibtn" aria-label="Edit note" title="Edit" onClick=${e=>{e.stopPropagation();onEdit(n)}}><${Ic} n="edit" s=${16}/></button>`}
+  <button class="ibtn" aria-label=${n.fav?'Remove from favorites':'Add to favorites'} onClick=${e=>{e.stopPropagation();onFav(n.id)}}><${Ic} n="star" fill=${n.fav}/></button></span></div></article>`;
+
+const Empty=({title,text,onNew})=>html`<div class="empty"><h3>${title}</h3><div>${text}</div>${onNew&&html`<button class="btn" onClick=${onNew}>New note</button>`}</div>`;
+
+/* ---------- Editor ---------- */
+const TYPES=['Book','Article','Website','Paper','Video','Podcast','Course','Other'];
+const uid=()=>'x'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const safeUrl=u=>{u=(u||'').trim();if(!u)return'';if(!/^https?:\/\//i.test(u))u='https://'+u;try{const x=new URL(u);return/^https?:$/.test(x.protocol)?x.href:''}catch(e){return''}};
+const host=u=>{try{return new URL(u).hostname.replace(/^www\./,'')}catch(e){return u}};
+const Src=({r})=>{const h=safeUrl(r.url);return html`<div class="src"><span class="stype">${r.type}</span>${h?html`<a href=${h} target="_blank" rel="noopener noreferrer">${r.name||host(h)}</a>`:html`<span>${r.name||r.url}</span>`}${h&&html`<span class="shost">${host(h)}</span>`}</div>`};
+
+function AutoText({value,onChange,cls,label,placeholder,min=3}){
+  const r=useRef(null);
+  useEffect(()=>{const el=r.current;if(el){el.style.height='auto';el.style.height=el.scrollHeight+'px'}},[value]);
+  return html`<textarea ref=${r} class=${cls} rows=${min} aria-label=${label} placeholder=${placeholder} value=${value} onInput=${e=>onChange(e.target.value)}></textarea>`;
+}
+function TagInput({tags,onChange,all}){
+  const [v,setV]=useState('');
+  const add=raw=>{const t=raw.replace(/[,#]/g,'').trim().toLowerCase();if(t&&!tags.includes(t))onChange([...tags,t]);setV('')};
+  const key=e=>{if(e.key==='Enter'||e.key===','){e.preventDefault();add(v)}else if(e.key==='Backspace'&&!v&&tags.length)onChange(tags.slice(0,-1))};
+  return html`<div class="tagin">${tags.map(t=>html`<span class="tchip" key=${t}>#${t}<button aria-label=${'Remove tag '+t} onClick=${()=>onChange(tags.filter(x=>x!==t))}>×</button></span>`)}
+    <input id="e-tag" list="taglist" value=${v} placeholder=${tags.length?'':'Add a tag and press Enter'} aria-label="Add tag" onInput=${e=>{const x=e.target.value;x.endsWith(',')?add(x):setV(x)}} onKeyDown=${key} onBlur=${()=>add(v)}/>
+    <datalist id="taglist">${all.filter(t=>!tags.includes(t)).map(t=>html`<option key=${t} value=${t}/>`)}</datalist></div>`;
+}
+function Sources({refs,onChange}){
+  const up=(id,p)=>onChange(refs.map(r=>r.id===id?{...r,...p}:r));
+  return html`<div>${refs.map(r=>html`<div class="srow" key=${r.id}>
+    <input class="f" placeholder="Name" aria-label="Source name" value=${r.name} onInput=${e=>up(r.id,{name:e.target.value})}/>
+    <select aria-label="Source type" value=${r.type} onChange=${e=>up(r.id,{type:e.target.value})}>${TYPES.map(t=>html`<option key=${t}>${t}</option>`)}</select>
+    <button class="ibtn" aria-label="Remove source" onClick=${()=>onChange(refs.filter(x=>x.id!==r.id))}><${Ic} n="x" s=${16}/></button>
+    <input class="f surl" placeholder="URL (https://…)" aria-label="Source URL" value=${r.url} onInput=${e=>up(r.id,{url:e.target.value})}/></div>`)}
+    <button class="btn ghost sm" onClick=${()=>onChange([...refs,{id:uid(),name:'',url:'',type:'Article'}])}><${Ic} n="plus" s=${14}/>Add source</button></div>`;
+}
+
+const norm=s=>(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+function RelatedNotes({selfId,related,notes,onChange,onOpen}){
+  const [q,setQ]=useState('');const [on,setOn]=useState(false);const [i,setI]=useState(0);
+  const items=related.map(id=>notes.find(n=>n.id===id)).filter(Boolean);
+  const t=norm(q.trim());
+  const cand=notes.filter(n=>n.id!==selfId&&!related.includes(n.id)&&(!t||norm(n.title).includes(t))).sort((a,b)=>b.updated.localeCompare(a.updated)).slice(0,6);
+  const add=id=>{if(id===selfId||related.includes(id))return;onChange([...related,id]);setQ('');setI(0)};
+  const key=e=>{if(e.key==='ArrowDown'){e.preventDefault();setOn(true);setI(Math.min(i+1,cand.length-1))}else if(e.key==='ArrowUp'){e.preventDefault();setI(Math.max(i-1,0))}else if(e.key==='Enter'){e.preventDefault();if(on&&cand[i])add(cand[i].id)}else if(e.key==='Escape'){setOn(false)}};
+  return html`<div>
+    <div class="rlist">${items.length?items.map(n=>html`<div class="ritem" key=${n.id}><button class="ropen" title="Open note" onClick=${()=>onOpen(n.id)}><span class="rt">${n.title}</span><span class="cat">${n.cat}</span></button><button class="ibtn" aria-label=${'Remove relation with '+n.title} title="Remove relation" onClick=${()=>onChange(related.filter(x=>x!==n.id))}><${Ic} n="x" s=${16}/></button></div>`):html`<div class="rempty">No related notes yet. Search below to link one.</div>`}</div>
+    <div class="rsearch"><${Ic} n="search" s=${16}/>
+      <input class="f" role="combobox" aria-expanded=${on} aria-controls="rl-list" aria-label="Search notes to link" placeholder="Search notes by title to link…" autoComplete="off" value=${q} onInput=${e=>{setQ(e.target.value);setOn(true);setI(0)}} onFocus=${()=>setOn(true)} onBlur=${()=>setOn(false)} onKeyDown=${key}/>
+      ${on&&html`<div class="rdrop" id="rl-list" role="listbox">${cand.length?cand.map((n,k)=>html`<button key=${n.id} role="option" aria-selected=${k===i} class=${'ropt'+(k===i?' on':'')} onMouseDown=${e=>{e.preventDefault();add(n.id)}} onMouseEnter=${()=>setI(k)}><span class="rt">${n.title}</span><span class="cat">${n.cat}</span></button>`):html`<div class="rnone">${notes.length<2?'Create another note to link it here.':t?'No notes match “'+q.trim()+'”.':'Every other note is already linked.'}</div>`}</div>`}
+    </div></div>`;
+}
+
+function Editor({note,cats,notes,all,onCommit,onDelete,onDone,onBack,onOpenNote}){
+  const init=note?{...note,tags:[...note.tags],refs:(note.refs||[]).map(r=>({...r})),related:[...note.related]}:{id:uid(),title:'',desc:'',cat:cats[0]||'General Knowledge',tags:[],content:'',reflection:'',refs:[],related:[],fav:false};
+  const [dr,setDr]=useState(init);
+  const [st,setSt]=useState(note?'saved':'idle');
+  const [meta,setMeta]=useState(note?{c:note.created,u:note.updated}:null);
+  const [sure,setSure]=useState(false);
+  const R=useRef({dr:init,dirty:false,gone:false,saved:!!note,timer:0});
+  R.current.oc=onCommit;
+  const flush=()=>{const r=R.current;clearTimeout(r.timer);if(!r.dirty||r.gone)return;r.dirty=false;const x=r.dr;
+    if(!r.saved&&!x.title.trim()&&!x.desc.trim()&&!x.content.trim()&&!x.reflection.trim()&&!x.refs.length&&!x.tags.length&&!x.related.length){setSt('idle');return}
+    setSt('saving');const res=r.oc(x);
+    if(res.ok){r.saved=true;setMeta({c:res.note.created,u:res.note.updated});setTimeout(()=>{if(!R.current.dirty)setSt('saved')},350)}else{r.dirty=true;setSt('unsaved')}};
+  const ch=p=>{const r=R.current;r.dr={...r.dr,...p};setDr(r.dr);r.dirty=true;setSt('unsaved');clearTimeout(r.timer);r.timer=setTimeout(flush,800)};
+  const chNow=p=>{ch(p);flush()};
+  useEffect(()=>{const f=()=>flush();const v=()=>{if(document.visibilityState==='hidden')f()};
+    window.addEventListener('beforeunload',f);window.addEventListener('pagehide',f);document.addEventListener('visibilitychange',v);
+    return()=>{window.removeEventListener('beforeunload',f);window.removeEventListener('pagehide',f);document.removeEventListener('visibilitychange',v);f()}},[]);
+  const done=()=>{flush();onDone(R.current.dr.id)};
+  const del=()=>{const r=R.current;r.gone=true;clearTimeout(r.timer);onDelete(dr.id,r.saved)};
+  const opts=cats.includes(dr.cat)?cats:[dr.cat,...cats];
+  const label={saved:'Saved',saving:'Saving…',unsaved:'Unsaved',idle:''}[st];
+  return html`<div class="page epage">
+    <div class="etool">
+      <button class="btn ghost sm" onClick=${onBack}><${Ic} n="back" s=${15}/>Library</button><span class="sp"></span>
+      <span class=${'ss '+st} role="status" aria-live="polite">${label}</span>
+      <button class="ibtn" aria-label=${dr.fav?'Remove from favorites':'Add to favorites'} aria-pressed=${dr.fav} onClick=${()=>ch({fav:!dr.fav})}><${Ic} n="star" fill=${dr.fav}/></button>
+      ${sure?html`<button class="btn danger sm" onClick=${del}>Delete note</button><button class="btn ghost sm" onClick=${()=>setSure(false)}>Cancel</button>`
+        :html`<button class="ibtn" aria-label="Delete note" onClick=${()=>setSure(true)}><${Ic} n="trash"/></button>`}
+      <button class="btn sm" onClick=${done}>Done</button>
+    </div>
+    <div class="editor">
+      <input class="etitle" placeholder="Title" aria-label="Title" value=${dr.title} onInput=${e=>ch({title:e.target.value})} autoFocus=${!note}/>
+      <div class="emeta">${meta?html`<span>Created ${fmt(meta.c)}</span><span>Updated ${fmt(meta.u)}</span>`:html`<span>New note</span>`}</div>
+      <${AutoText} cls="esum" min=${1} label="Short summary" placeholder="Add a short summary" value=${dr.desc} onChange=${v=>ch({desc:v})}/>
+      <section class="esec"><h2>Basic information</h2><div class="group">
+        <div class="prow"><label for="e-cat">Category</label><select id="e-cat" value=${dr.cat} onChange=${e=>ch({cat:e.target.value})}>${opts.map(c=>html`<option key=${c} value=${c}>${c}</option>`)}</select></div>
+        <div class="prow"><label for="e-tag">Tags</label><${TagInput} tags=${dr.tags} all=${all} onChange=${t=>ch({tags:t})}/></div></div></section>
+      <section class="esec"><h2>Knowledge</h2><div class="paper"><${AutoText} cls="ebody" min=${10} label="Main content" placeholder="Write what you learned…" value=${dr.content} onChange=${v=>ch({content:v})}/></div></section>
+      <section class="esec"><h2>Personal reflection</h2><div class="paper tint"><${AutoText} cls="ebody erefl" min=${3} label="Personal reflection" placeholder="What do you think? Questions, doubts, how it connects to your life…" value=${dr.reflection} onChange=${v=>ch({reflection:v})}/></div></section>
+      <section class="esec"><h2>Sources & references</h2><${Sources} refs=${dr.refs} onChange=${v=>ch({refs:v})}/></section>
+      <section class="esec"><h2>Related notes</h2><${RelatedNotes} selfId=${dr.id} related=${dr.related} notes=${notes} onChange=${v=>chNow({related:v})} onOpen=${onOpenNote}/></section>
+      <p class="efoot">Changes are saved automatically in this browser.</p>
+    </div></div>`;
+}
+
+/* ---------- Views ---------- */
+function Home({notes,cats,s,open,fav,newNote,goCat}){
+  const h=new Date().getHours();const hi=h<5?'Good night':h<12?'Good morning':h<18?'Good afternoon':'Good evening';
+  const upd=[...notes].sort((a,b)=>b.updated.localeCompare(a.updated)).slice(0,5);
+  const added=[...notes].sort((a,b)=>b.created.localeCompare(a.created)).slice(0,3);
+  
+  return html`<div class="page">
+    <div class="head"><div><h1>${hi}${s.name?', '+s.name:''}</h1><p>Your library holds what you have learned so far. Add something new, or revisit an old idea.</p></div></div>
+    <div class="stats"><div class="stat"><b>${notes.length}</b><span>Notes</span></div><div class="stat"><b>${cats.length}</b><span>Categories</span></div><div class="stat"><b>${notes.filter(n=>n.fav).length}</b><span>Favorites</span></div></div>
+    <div class="cols">
+      <section class="sec"><h2>Recently updated</h2><p>The notes you touched last.</p>
+        ${upd.length?upd.map(n=>html`<button class="row" key=${n.id} onClick=${()=>open(n.id)}><span class="t">${n.title}</span><span class="m">${fmt(n.updated)}</span></button>`):html`<${Empty} title="Nothing here yet" text="Your latest edits will appear here."/>`}</section>
+      <section class="sec"><h2>Categories</h2><p>Where your knowledge lives.</p>
+        ${cats.map(c=>{const k=notes.filter(n=>n.cat===c).length;return html`<button class="row cat-row" key=${c} onClick=${()=>goCat(c)}><span class="t">${c}</span><span class="m">${k} ${k===1?'note':'notes'}</span></button>`})}</section>
+    </div>
+    <section class="sec"><h2>Recently added knowledge</h2><p>Fresh entries from your library.</p>
+      ${added.length?html`<div class="feat">${added.map((n,i)=>html`<${Card} key=${n.id} n=${n} big=${i===0} onOpen=${open} onFav=${fav}/>`)}</div>`:html`<${Empty} title="Start your library" text="Write down the first thing you learned today." onNew=${newNote}/>`}</section>
+  </div>`;
+}
+
+const Row=({n,onOpen,onFav,onEdit})=>html`<div class="lrow" role="button" tabIndex="0" onClick=${()=>onOpen(n.id)} onKeyDown=${e=>{if(e.key==='Enter'&&e.target===e.currentTarget)onOpen(n.id)}}>
+  <div class="lmain"><div class="ltitle">${n.title}</div><div class="lprev">${prev(n)}</div></div>
+  <div class="lmeta"><span class="cat">${n.cat}</span>${n.tags.length>0&&html`<span class="ltags">${n.tags.slice(0,3).map(t=>'#'+t).join('  ')}${n.tags.length>3?'  +'+(n.tags.length-3):''}</span>`}</div>
+  <span class="ldate">${fmt(n.updated)}</span>
+  <span class="acts"><button class="ibtn" aria-label="Edit note" title="Edit" onClick=${e=>{e.stopPropagation();onEdit(n)}}><${Ic} n="edit" s=${16}/></button>
+  <button class="ibtn" aria-label=${n.fav?'Remove from favorites':'Add to favorites'} onClick=${e=>{e.stopPropagation();onFav(n.id)}}><${Ic} n="star" fill=${n.fav}/></button></span></div>`;
+
+function Library({notes,cats,q,setQ,cat,setCat,tagsSel,setTagsSel,favOnly,setFavOnly,sort,setSort,layout,setLayout,open,onEdit,fav,newNote,onlyFav,title,sub}){
+  const [more,setMore]=useState(false);
+  const t=q.trim().toLowerCase();
+  const isFav=onlyFav||favOnly;
+  const base=useMemo(()=>notes.filter(n=>(!isFav||n.fav)&&(!cat||n.cat===cat)&&(!t||[n.title,n.content,n.cat,n.tags.join(' '),n.desc,n.reflection,(n.refs||[]).map(r=>r.name+' '+r.url).join(' ')].join(' ').toLowerCase().includes(t))),[notes,isFav,cat,t]);
+  const tagList=useMemo(()=>{const m={};notes.forEach(n=>n.tags.forEach(x=>{m[x]=0}));base.forEach(n=>n.tags.forEach(x=>{m[x]++}));return Object.entries(m).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))},[notes,base]);
+  const sel=tagsSel.filter(x=>tagList.some(e=>e[0]===x));
+  const list=useMemo(()=>{const F={updated:(a,b)=>b.updated.localeCompare(a.updated),oldest:(a,b)=>a.updated.localeCompare(b.updated),created:(a,b)=>b.created.localeCompare(a.created),title:(a,b)=>a.title.localeCompare(b.title,undefined,{sensitivity:'base'})};
+    return base.filter(n=>sel.every(x=>n.tags.includes(x))).sort(F[sort]||F.updated)},[base,sel.join('|'),sort]);
+  const toggle=x=>setTagsSel(sel.includes(x)?sel.filter(y=>y!==x):[...sel,x]);
+  const active=!!(q||cat||sel.length||(!onlyFav&&favOnly));
+  const clear=()=>{setQ('');setCat('');setTagsSel([]);setFavOnly(false)};
+  const total=onlyFav?notes.filter(n=>n.fav).length:notes.length;
+  const vis=more?tagList:tagList.filter((e,i)=>i<12||sel.includes(e[0]));
+  return html`<div class="page"><div class="head"><div><h1>${title}</h1><p>${sub}</p></div></div>
+    <div class="tools">
+      <select aria-label="Filter by category" value=${cat} onChange=${e=>setCat(e.target.value)}><option value="">All categories</option>${cats.map(c=>html`<option key=${c} value=${c}>${c}</option>`)}</select>
+      <select aria-label="Sort notes" value=${sort} onChange=${e=>setSort(e.target.value)}><option value="updated">Recently updated</option><option value="oldest">Oldest updated</option><option value="title">Alphabetical (A to Z)</option><option value="created">Recently added</option></select>
+      ${!onlyFav&&html`<button class=${'pill'+(favOnly?' on':'')} aria-pressed=${favOnly} onClick=${()=>setFavOnly(!favOnly)}><${Ic} n="star" fill=${favOnly} s=${15}/>Favorites</button>`}
+      ${q&&html`<span class="qchip">Search: “${q}”<button aria-label="Clear search" onClick=${()=>setQ('')}>×</button></span>`}
+      ${active&&html`<button class="btn ghost sm" onClick=${clear}>Clear filters</button>`}
+      <span class="n" role="status">${list.length} of ${total} ${total===1?'note':'notes'}</span>
+      <div class="seg" role="group" aria-label="Layout"><button class=${layout==='list'?'on':''} aria-pressed=${layout==='list'} aria-label="List view" title="List view" onClick=${()=>setLayout('list')}><${Ic} n="list" s=${16}/></button><button class=${layout!=='list'?'on':''} aria-pressed=${layout!=='list'} aria-label="Grid view" title="Grid view" onClick=${()=>setLayout('grid')}><${Ic} n="cat" s=${16}/></button></div>
+    </div>
+    ${tagList.length>0&&html`<div class="ftags"><span class="lbl">Tags</span>${vis.map(([k,c])=>html`<button key=${k} class=${'fchip'+(sel.includes(k)?' on':'')} aria-pressed=${sel.includes(k)} disabled=${!sel.includes(k)&&c===0} onClick=${()=>toggle(k)}>#${k}<i>${c}</i></button>`)}${tagList.length>vis.length||more?html`<button class="fchip more" onClick=${()=>setMore(!more)}>${more?'Show fewer':'Show all '+tagList.length}</button>`:null}</div>`}
+    ${list.length?(layout==='list'?html`<div class="llist">${list.map(n=>html`<${Row} key=${n.id} n=${n} onOpen=${open} onFav=${fav} onEdit=${onEdit}/>`)}</div>`
+      :html`<div class="grid">${list.map(n=>html`<${Card} key=${n.id} n=${n} onOpen=${open} onFav=${fav} onEdit=${onEdit}/>`)}</div>`)
+      :total===0?html`<${Empty} title=${onlyFav?'No favorites yet':'Your library is empty'} text=${onlyFav?'Tap the star on any note to keep it close.':'Write down the first thing you learned.'} onNew=${onlyFav?null:newNote}/>`
+      :html`<div class="empty"><h3>No notes match</h3><div>Try different words, or remove a filter.</div>${active&&html`<button class="btn ghost" style=${{marginTop:24}} onClick=${clear}>Clear filters</button>`}</div>`}</div>`;
+}
+
+function Detail({n,notes,back,edit,del,fav,open,setQ}){
+  const [sure,setSure]=useState(false);
+  const rel=n.related.map(id=>notes.find(x=>x.id===id)).filter(Boolean);
+  const src=n.refs||[];
+  return html`<div class="page"><div class="note">
+    <button class="btn ghost sm back" onClick=${back}>Back to library</button>
+    <div class="cat">${n.cat}</div>
+    <h1>${n.title}</h1>${n.desc&&html`<p class="lead">${n.desc}</p>`}
+    <div class="actions"><button class="btn sm" onClick=${()=>edit(n)}>Edit</button>
+      <button class="btn ghost sm" onClick=${()=>fav(n.id)}><${Ic} n="star" fill=${n.fav} s=${15}/>${n.fav?'Favorited':'Add to favorites'}</button>
+      ${sure?html`<button class="btn danger sm" onClick=${()=>del(n.id)}>Confirm delete</button><button class="btn ghost sm" onClick=${()=>setSure(false)}>Keep</button>`:html`<button class="btn ghost sm" onClick=${()=>setSure(true)}>Delete</button>`}</div>
+    <div class="meta"><span>Created ${fmt(n.created)}</span><span>Updated ${fmt(n.updated)}</span></div>
+    <div class="body">${(n.content||'').split(/\n{2,}/).filter(Boolean).map((p,i)=>html`<p key=${i}>${p}</p>`)}</div>
+    ${n.reflection&&html`<div class="refl"><h2>Personal reflection</h2><p>${n.reflection}</p></div>`}
+    ${n.tags.length>0&&html`<div class="tags">${n.tags.map(t=>html`<button class="tag" key=${t} onClick=${()=>setQ(t)}>#${t}</button>`)}</div>`}
+    ${src.length>0&&html`<div class="nsec"><h2>Sources & references</h2><div class="srcs">${src.map(r=>html`<${Src} key=${r.id} r=${r}/>`)}</div></div>`}
+    <div class="nsec"><h2>Related notes</h2>${rel.length?rel.map(r=>html`<button class="row" key=${r.id} onClick=${()=>open(r.id)}><span class="t">${r.title}</span><span class="m">${r.cat}</span></button>`):html`<p style=${{color:'var(--mute)',margin:0}}>No related notes yet. Edit this note to link some, or visit Connections.</p>`}</div>
+  </div></div>`;
+}
+
+function Categories({notes,cats,setCats,moveNotes,goCat}){
+  const [nv,setNv]=useState('');const [ed,setEd]=useState(null);const [ev,setEv]=useState('');const [msg,setMsg]=useState('');
+  const add=()=>{const v=nv.trim();if(!v)return;if(cats.some(c=>c.toLowerCase()===v.toLowerCase())){setMsg('That category already exists.');return}setCats([...cats,v]);setNv('');setMsg('')};
+  const rename=c=>{const v=ev.trim();if(v&&v!==c){if(cats.some(x=>x.toLowerCase()===v.toLowerCase())){setMsg('That name is taken.');return}setCats(cats.map(x=>x===c?v:x));moveNotes(c,v)}setEd(null);setMsg('')};
+  const remove=c=>{if(cats.length<2){setMsg('Keep at least one category.');return}const fb=cats.find(x=>x!==c);setCats(cats.filter(x=>x!==c));moveNotes(c,fb);setMsg(`Deleted “${c}”. Its notes moved to ${fb}.`)};
+  return html`<div class="page"><div class="head"><div><h1>Categories</h1><p>Shelves for your knowledge. Rename them, add your own, or remove the ones you do not need.</p></div></div>
+    <div class="addcat"><input class="f" placeholder="New category name" aria-label="New category name" value=${nv} onInput=${e=>setNv(e.target.value)} onKeyDown=${e=>{if(e.key==='Enter')add()}}/><button class="btn" onClick=${add}>Add category</button></div>
+    ${msg&&html`<p class="lbl" role="status">${msg}</p>`}
+    <div class="grid">${cats.map(c=>{const k=notes.filter(n=>n.cat===c).length;return html`<div class="catcard" key=${c}>
+      ${ed===c?html`<input class="f" value=${ev} aria-label="Category name" onInput=${e=>setEv(e.target.value)} onKeyDown=${e=>{if(e.key==='Enter')rename(c);if(e.key==='Escape')setEd(null)}} autoFocus/>`:html`<h3>${c}</h3>`}
+      <span class="n">${k} ${k===1?'note':'notes'}</span>
+      <div class="actions"><button class="btn sm" onClick=${()=>goCat(c)}>Open</button>
+      ${ed===c?html`<button class="btn ghost sm" onClick=${()=>rename(c)}>Save name</button>`:html`<button class="btn ghost sm" onClick=${()=>{setEd(c);setEv(c)}}>Rename</button>`}
+      <button class="btn ghost sm" onClick=${()=>remove(c)}>Delete</button></div></div>`})}</div></div>`;
+}
+
+function Connections({notes,link,unlink,open}){
+  const rows=notes.map(n=>{const rel=n.related.map(id=>notes.find(x=>x.id===id)).filter(Boolean);
+    const sug=notes.filter(o=>o.id!==n.id&&!n.related.includes(o.id)&&o.tags.some(t=>n.tags.includes(t))).slice(0,3);return{n,rel,sug}}).sort((a,b)=>b.rel.length-a.rel.length);
+  const total=notes.reduce((a,n)=>a+n.related.length,0)/2;
+  return html`<div class="page"><div class="head"><div><h1>Connections</h1><p>Ideas gain meaning next to one another. Dashed suggestions share a tag; select one to link it both ways.</p></div><span class="lbl">${Math.round(total)} links</span></div>
+    ${rows.length?rows.map(({n,rel,sug})=>html`<div class="conn" key=${n.id}><h3 onClick=${()=>open(n.id)}>${n.title}</h3>
+      <div class="chips">${rel.length?html`<span class="lbl">Linked</span>`:html`<span class="lbl">Not linked to anything yet</span>`}
+      ${rel.map(r=>html`<button class="chip" key=${r.id} title="Select to remove this link" onClick=${()=>unlink(n.id,r.id)}>${r.title} ×</button>`)}</div>
+      ${sug.length>0&&html`<div class="chips"><span class="lbl">Suggested</span>${sug.map(r=>html`<button class="chip sug" key=${r.id} onClick=${()=>link(n.id,r.id)}>+ ${r.title}</button>`)}</div>`}</div>`)
+      :html`<${Empty} title="Nothing to connect" text="Add a few notes and they will appear here."/>`}</div>`;
+}
+
+function Settings({d,setD,reset,clear}){
+  const [c,setC]=useState('');
+  const s=d.settings;const up=p=>setD(x=>({...x,settings:{...x.settings,...p}}));
+  return html`<div class="page"><div class="head"><div><h1>Settings</h1><p>Everything is stored in this browser. Nothing leaves your device.</p></div></div>
+    <div class="setrow"><div><b>Your name</b><p>Used in the greeting on Home.</p></div><input class="f" aria-label="Your name" value=${s.name} onInput=${e=>up({name:e.target.value})}/></div>
+    <div class="setrow"><div><b>Default sort order</b><p>How the library orders notes.</p></div><select aria-label="Default sort order" value=${s.sort} onChange=${e=>up({sort:e.target.value})}><option value="updated">Recently updated</option><option value="oldest">Oldest updated</option><option value="title">Alphabetical (A to Z)</option><option value="created">Recently added</option></select></div>
+    <div class="setrow"><div><b>Library layout</b><p>How notes are shown in the library.</p></div><select aria-label="Library layout" value=${s.view||'grid'} onChange=${e=>up({view:e.target.value})}><option value="grid">Grid</option><option value="list">List</option></select></div>
+    <div class="setrow"><div><b>Restore sample library</b><p>Replaces everything with the original sample notes and categories.</p></div>
+      ${c==='r'?html`<span class="actions"><button class="btn danger sm" onClick=${()=>{reset();setC('')}}>Confirm restore</button><button class="btn ghost sm" onClick=${()=>setC('')}>Cancel</button></span>`:html`<button class="btn ghost" onClick=${()=>setC('r')}>Restore samples</button>`}</div>
+    <div class="setrow"><div><b>Clear all notes</b><p>Deletes every note. Categories are kept.</p></div>
+      ${c==='c'?html`<span class="actions"><button class="btn danger sm" onClick=${()=>{clear();setC('')}}>Confirm delete all</button><button class="btn ghost sm" onClick=${()=>setC('')}>Cancel</button></span>`:html`<button class="btn danger" onClick=${()=>setC('c')}>Clear notes</button>`}</div>
+  </div>`;
+}
+
+/* ---------- Navigation persistence (URL hash + last location) ---------- */
+const HV={home:'home',library:'library',categories:'categories',connections:'connections',favorites:'favorites',settings:'prefs'};
+const VH=Object.fromEntries(Object.entries(HV).map(([a,b])=>[b,a]));
+const NAVK='atlas.nav';
+const parseRoute=(raw,notes)=>{const h=String(raw||'').replace(/^#/,'');
+  if(Object.prototype.hasOwnProperty.call(VH,h))return{view:VH[h]};
+  if(h==='new')return{view:'edit',id:null};
+  const m=/^(note|edit)-([A-Za-z0-9]+)$/.exec(h);
+  if(m&&notes.some(n=>n.id===m[2]))return{view:m[1],id:m[2]};
+  return null};
+const readNav=()=>{try{return localStorage.getItem(NAVK)}catch(e){return null}};
+const routeHash=(view,cur,ed)=>view==='note'&&cur?'note-'+cur:view==='edit'&&ed?(ed.note?'edit-'+ed.note.id:'new'):HV[view]||'home';
+
+/* ---------- App ---------- */
+const NAV=[['home','Home','home'],['library','Library','lib'],['categories','Categories','cat'],['connections','Connections','con'],['favorites','Favorites','star'],['settings','Settings','set']];
+function App(){
+  const [d,setDS]=useState(load);const dRef=useRef(d);
+  const setD=fn=>{const nx=typeof fn==='function'?fn(dRef.current):fn;dRef.current=nx;setDS(nx);return save(nx)};
+  const init=useMemo(()=>parseRoute(location.hash,d.notes)||parseRoute(readNav(),d.notes)||{view:'home'},[]);
+  const [view,setView]=useState(init.view);
+  const [q,setQ]=useState('');const [cat,setCat]=useState('');const [sort,setSort]=useState(d.settings.sort);
+  const [cur,setCur]=useState(init.view==='note'?init.id:null);const [ed,setEd]=useState(init.view==='edit'?{note:init.id?d.notes.find(n=>n.id===init.id):null,key:init.id||'new'+Date.now()}:null);const [drawer,setDrawer]=useState(false);const [tagsSel,setTagsSel]=useState([]);const [favOnly,setFavOnly]=useState(false);
+  useEffect(()=>setSort(d.settings.sort),[d.settings.sort]);
+  useEffect(()=>{window.scrollTo(0,0)},[view,cur,ed&&ed.key]);
+  const routeH=routeHash(view,cur,ed);const first=useRef(true);
+  useEffect(()=>{try{localStorage.setItem(NAVK,routeH)}catch(e){}
+    const now=location.hash.replace(/^#/,'');
+    if(now!==routeH){try{if(first.current||(now==='new'&&routeH.startsWith('edit-')))history.replaceState(null,'','#'+routeH);else location.hash=routeH}catch(e){}}
+    first.current=false},[routeH]);
+  useEffect(()=>{const f=()=>{const r=parseRoute(location.hash,dRef.current.notes);setDrawer(false);
+      if(!r){try{history.replaceState(null,'','#home')}catch(e){}setView('home');setCur(null);setEd(null);return}
+      if(r.view==='note'){setCur(r.id);setEd(null);setView('note')}
+      else if(r.view==='edit'){setCur(null);setEd(e=>r.id?(e&&e.note&&e.note.id===r.id?e:{note:dRef.current.notes.find(n=>n.id===r.id),key:r.id}):(e&&!e.note?e:{note:null,key:'new'+Date.now()}));setView('edit')}
+      else{setView(r.view);setCur(null);setEd(null)}};
+    window.addEventListener('hashchange',f);return()=>window.removeEventListener('hashchange',f)},[]);
+  const {notes,cats}=d;
+  const go=v=>{setView(v);setCur(null);setEd(null);setDrawer(false);setQ('');setCat('');setTagsSel([]);setFavOnly(false)};
+  const backLib=()=>{setView('library');setCur(null);setEd(null);setDrawer(false)};
+  const open=id=>{setCur(id);setEd(null);setView('note');setDrawer(false)};
+  const edit=n=>{setEd({note:n,key:n.id});setView('edit');setDrawer(false)};
+  const newNote=()=>{setEd({note:null,key:'new'+Date.now()});setView('edit');setDrawer(false)};
+  const fav=id=>setD(x=>({...x,notes:x.notes.map(n=>n.id===id?{...n,fav:!n.fav}:n)}));
+  const commit=f=>{const t=nowIso();let saved=null;
+    const ok=setD(x=>{const ex=x.notes.find(n=>n.id===f.id);
+      saved={...f,title:(f.title||'').trim()||'Untitled',related:[...new Set(f.related)].filter(id=>id!==f.id&&x.notes.some(n=>n.id===id)),created:ex?ex.created:t,updated:t};
+      const o=x.notes.map(n=>{if(n.id===f.id)return saved;const has=n.related.includes(f.id),want=saved.related.includes(n.id);return has===want?n:{...n,related:want?[...n.related,f.id]:n.related.filter(r=>r!==f.id)}});
+      return{...x,notes:ex?o:[saved,...o]}});
+    if(ok&&saved)setEd(e=>e&&!e.note?{...e,note:saved}:e);return{ok,note:saved}};
+  const delNote=id=>{setD(x=>({...x,notes:x.notes.filter(n=>n.id!==id).map(n=>({...n,related:n.related.filter(r=>r!==id)}))}));backLib()};
+  const link=(a,b)=>setD(x=>a===b?x:({...x,notes:x.notes.map(n=>n.id===a&&!n.related.includes(b)?{...n,related:[...n.related,b]}:n.id===b&&!n.related.includes(a)?{...n,related:[...n.related,a]}:n)}));
+  const unlink=(a,b)=>setD(x=>({...x,notes:x.notes.map(n=>n.id===a?{...n,related:n.related.filter(r=>r!==b)}:n.id===b?{...n,related:n.related.filter(r=>r!==a)}:n)}));
+  const setCats=c=>setD(x=>({...x,cats:c}));
+  const moveNotes=(from,to)=>setD(x=>({...x,notes:x.notes.map(n=>n.cat===from?{...n,cat:to}:n)}));
+  const goCat=c=>{setCat(c);setQ('');setTagsSel([]);setFavOnly(false);setView('library');setCur(null);setEd(null);setDrawer(false)};
+  const onSearch=v=>{setQ(v);if(v&&view!=='library'&&view!=='favorites'){setView('library');setCur(null);setEd(null);setCat('')}};
+  const note=notes.find(n=>n.id===cur);
+  const s=d.settings;
+  const allTags=[...new Set(notes.flatMap(n=>n.tags))].sort();
+  let body;
+  if(view==='edit'&&ed)body=html`<${Editor} key=${ed.key} note=${ed.note} cats=${cats} notes=${notes} all=${allTags} onCommit=${commit} onDelete=${(id,saved)=>saved?delNote(id):backLib()} onDone=${id=>dRef.current.notes.some(n=>n.id===id)?open(id):backLib()} onBack=${backLib} onOpenNote=${open}/>`;
+  else if(view==='note'&&note)body=html`<${Detail} n=${note} notes=${notes} back=${backLib} edit=${edit} del=${delNote} fav=${fav} open=${open} setQ=${v=>{setTagsSel([v]);setQ('');setCat('');setFavOnly(false);setView('library');setCur(null)}}/>`;
+    else if(view==='library'||view==='favorites')body=html`<${Library} onlyFav=${view==='favorites'} notes=${notes} cats=${cats} q=${q} setQ=${setQ} cat=${cat} setCat=${setCat} tagsSel=${tagsSel} setTagsSel=${setTagsSel} favOnly=${favOnly} setFavOnly=${setFavOnly} sort=${sort} setSort=${setSort} layout=${s.view||'grid'} setLayout=${v=>setD(x=>({...x,settings:{...x.settings,view:v}}))} open=${open} fav=${fav} onEdit=${edit} newNote=${newNote} title=${view==='library'?'Library':'Favorites'} sub=${view==='library'?'Every note you have written. Search, filter by category, favorites or tags, and sort.':'The ideas you want within reach.'}/>`;
+  else if(view==='categories')body=html`<${Categories} notes=${notes} cats=${cats} setCats=${setCats} moveNotes=${moveNotes} goCat=${goCat}/>`;
+  else if(view==='connections')body=html`<${Connections} notes=${notes} link=${link} unlink=${unlink} open=${open}/>`;
+  else if(view==='settings')body=html`<${Settings} d=${d} setD=${setD} reset=${()=>{setD(JSON.parse(JSON.stringify(DEFAULT)));setSort('updated')}} clear=${()=>setD(x=>({...x,notes:[]}))}/>`;
+  else body=html`<${Home} notes=${notes} cats=${cats} s=${s} open=${open} fav=${fav} newNote=${newNote} goCat=${goCat}/>`;
+  const active=view==='note'||view==='edit'?'library':view;
+  const counts={library:notes.length,categories:cats.length,favorites:notes.filter(n=>n.fav).length};
+  return html`<div class="app">
+    <aside class=${'side'+(drawer?' open':'')} aria-label="Primary">
+      <div class="brand"><${Compass}/><b>Atlas</b></div>
+      <nav class="nav">${NAV.map(([k,l,i])=>html`<button key=${k} class=${active===k?'on':''} aria-current=${active===k?'page':null} onClick=${()=>go(k)}><${Ic} n=${i}/>${l}${counts[k]!==undefined&&html`<span class="ct">${counts[k]}</span>`}</button>`)}</nav>
+      <small>A personal library of everything worth remembering.</small>
+    </aside>
+    <div class=${'scrim'+(drawer?' show':'')} onClick=${()=>setDrawer(false)}></div>
+    <div class="main">
+      <header class="top">
+        <button class="ibtn menu" aria-label="Open navigation" onClick=${()=>setDrawer(true)}><${Ic} n="menu" s=${22}/></button>
+        <label class="search"><${Ic} n="search" s=${16}/><input type="search" placeholder="Search notes, tags and sources" aria-label="Search notes" value=${q} onInput=${e=>onSearch(e.target.value)}/></label>
+        <button class="btn" style=${{marginLeft:'auto'}} onClick=${newNote}><${Ic} n="plus"/><span>New note</span></button>
+      </header>
+      ${body}
+    </div>
+  </div>`;
+}
+ReactDOM.createRoot(document.getElementById('root')).render(html`<${App}/>`);
+</script>
+</body>
+</html>
