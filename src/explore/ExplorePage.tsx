@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { pruneActivityForTarget, recordActivity } from '../activity/storage';
 import { Ic } from '../components/Icons';
 import { norm, nowIso, uid } from '../storage';
@@ -24,6 +24,7 @@ import {
 } from './data';
 import {
   buildAllKnownExploreItems,
+  canonicalizeExploreUrl,
   createExploreSnapshot,
   isManualExploreItem,
   loadExploreStore,
@@ -32,6 +33,14 @@ import {
   saveExploreStore,
   weeklyBookToExploreItem,
 } from './storage';
+import {
+  DEFAULT_SYNC_COOLDOWN_MS,
+  getSyncCooldownRemainingMs,
+  rotateWeeklyBookRecommendation,
+  runOnDemandExploreSync,
+  type ExploreSyncProgress,
+  type ExploreSyncRunResult,
+} from './sync';
 import type {
   ExploreContentStatus,
   ExploreContentType,
@@ -40,9 +49,25 @@ import type {
   ExploreSavedEntry,
   ExploreSectionId,
   ExploreStore,
+  ExploreSyncedCache,
   ExploreThemeId,
   WeeklyBookEntry,
 } from './types';
+
+function formatSyncTimestamp(iso?: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const datePart = d.toLocaleDateString('pt-BR', {
+    day: '2-digit',
+    month: 'short',
+  });
+  const timePart = d.toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  return `${datePart} às ${timePart}`;
+}
 
 function matchesItemFilters(
   item: ExploreItem,
@@ -77,6 +102,7 @@ export function ExplorePage({
   onAddToLibrary,
   onOpenLibraryNote,
   onExploreContentDeleted,
+  onExploreCatalogChange,
   onExploreActivityChange,
 }: {
   notes?: ReadonlyArray<Note>;
@@ -85,10 +111,12 @@ export function ExplorePage({
   onAddToLibrary?: (item: ExploreItem) => { note: Note; created: boolean };
   onOpenLibraryNote?: (noteId: string) => void;
   onExploreContentDeleted?: (itemId: string) => void;
+  onExploreCatalogChange?: () => void;
   onExploreActivityChange?: () => void;
 }) {
   const [store, setStore] = useState<ExploreStore>(loadExploreStore);
-  const [syncCache] = useState(loadExploreSyncCache);
+  const [syncCache, setSyncCache] =
+    useState<ExploreSyncedCache>(loadExploreSyncCache);
   const [activeSection, setActiveSection] =
     useState<ExploreSectionId>('overview');
   const [activeThemeId, setActiveThemeId] = useState<ExploreThemeId | null>(
@@ -111,6 +139,111 @@ export function ExplorePage({
   const [editingItem, setEditingItem] = useState<ExploreItem | null>(null);
   const [showBookForm, setShowBookForm] = useState(false);
   const [showBookHistory, setShowBookHistory] = useState(false);
+
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncProgress, setSyncProgress] = useState<ExploreSyncProgress | null>(
+    null,
+  );
+  const [syncFeedback, setSyncFeedback] = useState<ExploreSyncRunResult | null>(
+    null,
+  );
+  const [cooldownSeconds, setCooldownSeconds] = useState<number>(() =>
+    Math.ceil(getSyncCooldownRemainingMs(DEFAULT_SYNC_COOLDOWN_MS) / 1000),
+  );
+  const [recommendationNotice, setRecommendationNotice] = useState<string | null>(
+    null,
+  );
+  const syncInFlightRef = useRef(false);
+
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return;
+    const timer = window.setInterval(() => {
+      const remSec = Math.ceil(
+        getSyncCooldownRemainingMs(DEFAULT_SYNC_COOLDOWN_MS) / 1000,
+      );
+      setCooldownSeconds(remSec);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldownSeconds]);
+
+  const handleSyncContents = async () => {
+    if (syncInFlightRef.current || isSyncing) return;
+    const remMs = getSyncCooldownRemainingMs(DEFAULT_SYNC_COOLDOWN_MS);
+    if (remMs > 0) {
+      setCooldownSeconds(Math.ceil(remMs / 1000));
+      return;
+    }
+
+    syncInFlightRef.current = true;
+    setIsSyncing(true);
+    setSyncFeedback(null);
+    setSyncProgress({
+      phase: 'started',
+      activeLabel: 'Consultando fontes públicas…',
+      respondedCount: 0,
+      totalSourcesCount: 12,
+    });
+
+    try {
+      const result = await runOnDemandExploreSync({
+        existingStore: store,
+        existingCache: syncCache,
+        existingNotes: notes,
+        onProgress: (progress, partialResult) => {
+          setSyncProgress(progress);
+          if (partialResult && partialResult.status !== 'error') {
+            setSyncCache(partialResult.cache);
+            if (partialResult.preservedSnapshotIds.length > 0) {
+              setStore(partialResult.store);
+            }
+            onExploreCatalogChange?.();
+          }
+        },
+      });
+
+      if (result.status === 'cooldown') {
+        setCooldownSeconds(Math.ceil(result.cooldownRemainingMs / 1000));
+        return;
+      }
+
+      if (result.status !== 'already_in_progress') {
+        if (result.status !== 'error') {
+          setSyncCache(result.cache);
+          setRecommendationNotice(null);
+          if (result.preservedSnapshotIds.length > 0) {
+            setStore(result.store);
+          }
+          onExploreCatalogChange?.();
+        }
+        setSyncFeedback(result);
+        setCooldownSeconds(
+          Math.ceil(getSyncCooldownRemainingMs(DEFAULT_SYNC_COOLDOWN_MS) / 1000),
+        );
+      }
+    } finally {
+      syncInFlightRef.current = false;
+      setIsSyncing(false);
+      setSyncProgress(null);
+    }
+  };
+
+  const manualCatalogItems = useMemo(
+    () => store.items.filter(isManualExploreItem),
+    [store.items],
+  );
+
+  const syncedCatalogItems = useMemo(() => {
+    const manualUrls = new Set<string>();
+    for (const item of manualCatalogItems) {
+      const canon = canonicalizeExploreUrl(item.url);
+      if (canon) manualUrls.add(canon);
+    }
+    return syncCache.items.filter((item) => {
+      const canon =
+        item.syncMeta?.canonicalUrl || canonicalizeExploreUrl(item.url);
+      return !canon || !manualUrls.has(canon);
+    });
+  }, [manualCatalogItems, syncCache.items]);
 
   const catalogRealItems = useMemo(
     () => mergeDisplayExploreItems(store.items, syncCache.items),
@@ -157,6 +290,9 @@ export function ExplorePage({
   const handleAddToLibrary = (item: ExploreItem) => {
     if (!onAddToLibrary) return;
     const res = onAddToLibrary(item);
+    if (res.created && item.origin === 'synced') {
+      setStore(loadExploreStore());
+    }
     setLibraryBanner({
       noteId: res.note.id,
       title: res.note.title,
@@ -370,16 +506,64 @@ export function ExplorePage({
     updateStore((prev) => ({
       ...prev,
       weeklyBooks: [entry, ...prev.weeklyBooks],
+      weeklyBookMode: 'manual',
     }));
     recordActivity('explore_create', entry.id, entry.createdAt);
     onExploreActivityChange?.();
+    setRecommendationNotice(null);
     setShowBookForm(false);
   };
 
-  const activeWeeklyBook =
-    store.weeklyBooks.length > 0
-      ? store.weeklyBooks[0]
-      : syncCache.weeklyBook || DEMO_WEEKLY_BOOK;
+  const handleUseAutomaticWeeklyBook = () => {
+    updateStore((prev) => ({
+      ...prev,
+      weeklyBookMode: 'auto',
+    }));
+    setRecommendationNotice(null);
+  };
+
+  const handleRotateRecommendation = () => {
+    const result = rotateWeeklyBookRecommendation(syncCache, { persist: true });
+    if (result.changed) {
+      setSyncCache(result.cache);
+      setRecommendationNotice(null);
+    } else {
+      setRecommendationNotice(result.message);
+    }
+  };
+
+  const isManualWeeklyBookActive =
+    store.weeklyBookMode !== 'auto' && store.weeklyBooks.length > 0;
+
+  const fallbackSyncedBook = useMemo<WeeklyBookEntry | null>(() => {
+    if (syncCache.weeklyBook) return syncCache.weeklyBook;
+    const firstBook = syncCache.items.find((item) => item.type === 'livro');
+    if (!firstBook) return null;
+    return {
+      id: firstBook.id,
+      title: firstBook.title,
+      author: firstBook.author || firstBook.source,
+      themeIds: firstBook.themeIds,
+      summary: firstBook.description,
+      editorialNote: firstBook.editorialNote,
+      source: firstBook.source,
+      url: firstBook.url,
+      publishedAt: firstBook.publishedAt,
+      createdAt: firstBook.createdAt,
+      status: 'real',
+      origin: 'synced',
+      syncMeta: firstBook.syncMeta,
+      publisher: firstBook.publisher,
+      language: firstBook.language,
+      coverUrl: firstBook.coverUrl,
+      coverKicker: 'Curadoria sincronizada',
+      coverEdition: firstBook.editionInfo,
+    };
+  }, [syncCache.weeklyBook, syncCache.items]);
+
+  const activeWeeklyBook = isManualWeeklyBookActive
+    ? store.weeklyBooks[0]
+    : fallbackSyncedBook || DEMO_WEEKLY_BOOK;
 
   const entryByItemId = useMemo(() => {
     const map = new Map<string, ExploreSavedEntry>();
@@ -468,20 +652,36 @@ export function ExplorePage({
         ? activeTypeFilter
         : null;
 
-  const realItemsInScope = useMemo(
+  const manualItemsInScope = useMemo(
     () =>
       sectionType
-        ? catalogRealItems.filter((item) => item.type === sectionType)
-        : catalogRealItems,
-    [catalogRealItems, sectionType],
+        ? manualCatalogItems.filter((item) => item.type === sectionType)
+        : manualCatalogItems,
+    [manualCatalogItems, sectionType],
   );
 
-  const filteredRealItems = useMemo(
+  const filteredManualItems = useMemo(
     () =>
-      realItemsInScope.filter((item) =>
+      manualItemsInScope.filter((item) =>
         matchesItemFilters(item, activeThemeId, normalizedQuery),
       ),
-    [realItemsInScope, activeThemeId, normalizedQuery],
+    [manualItemsInScope, activeThemeId, normalizedQuery],
+  );
+
+  const syncedItemsInScope = useMemo(
+    () =>
+      sectionType
+        ? syncedCatalogItems.filter((item) => item.type === sectionType)
+        : syncedCatalogItems,
+    [syncedCatalogItems, sectionType],
+  );
+
+  const filteredSyncedItems = useMemo(
+    () =>
+      syncedItemsInScope.filter((item) =>
+        matchesItemFilters(item, activeThemeId, normalizedQuery),
+      ),
+    [syncedItemsInScope, activeThemeId, normalizedQuery],
   );
 
   const filteredDemoItems = useMemo(() => {
@@ -610,14 +810,16 @@ export function ExplorePage({
             </button>
           )}
         </label>
-        <button
-          type="button"
-          className="btn ex-add-btn"
-          onClick={() => setShowAddForm(true)}
-        >
-          <Ic n="plus" s={15} />
-          <span>Adicionar conteúdo</span>
-        </button>
+        <div className="ex-sticky-actions">
+          <button
+            type="button"
+            className="btn ghost ex-add-btn"
+            onClick={() => setShowAddForm(true)}
+          >
+            <Ic n="plus" s={15} />
+            <span>Adicionar conteúdo</span>
+          </button>
+        </div>
       </div>
 
       <ExploreNav
@@ -674,6 +876,10 @@ export function ExplorePage({
               libraryNoteId={
                 libraryNoteIdByExploreId.get(activeWeeklyBook.id) || null
               }
+              isManualOverride={isManualWeeklyBookActive}
+              recommendationNotice={recommendationNotice}
+              onRotateRecommendation={handleRotateRecommendation}
+              onUseAutomaticWeeklyBook={handleUseAutomaticWeeklyBook}
               onOpenSaveModal={() => openSaveModalById(activeWeeklyBook.id)}
               onMoveFolder={upsertSavedEntry}
               onAddToLibrary={
@@ -706,8 +912,8 @@ export function ExplorePage({
               <div>
                 <h2 id="ex-selection-heading">
                   {activeTheme
-                    ? `Conteúdos cadastrados · ${activeTheme.name}`
-                    : 'Conteúdos cadastrados'}
+                    ? `Conteúdos cadastrados por você · ${activeTheme.name}`
+                    : 'Conteúdos cadastrados por você'}
                 </h2>
                 <p className="ex-sec-sub">
                   Referências reais adicionadas manualmente por você, com link
@@ -725,8 +931,8 @@ export function ExplorePage({
                   </button>
                 )}
                 <span className="ex-count-lbl">
-                  {filteredRealItems.length}{' '}
-                  {filteredRealItems.length === 1 ? 'cadastrado' : 'cadastrados'}
+                  {filteredManualItems.length}{' '}
+                  {filteredManualItems.length === 1 ? 'cadastrado' : 'cadastrados'}
                 </span>
               </div>
             </div>
@@ -763,9 +969,9 @@ export function ExplorePage({
               ))}
             </div>
 
-            {filteredRealItems.length > 0 ? (
+            {filteredManualItems.length > 0 ? (
               <div className="ex-grid">
-                {filteredRealItems.map((item) => (
+                {filteredManualItems.map((item) => (
                   <ExploreCard
                     key={item.id}
                     item={item}
@@ -784,13 +990,13 @@ export function ExplorePage({
                   />
                 ))}
               </div>
-            ) : realItemsInScope.length === 0 ? (
+            ) : manualItemsInScope.length === 0 ? (
               <div className="ex-empty">
-                <h3>Nenhum conteúdo real cadastrado ainda</h3>
+                <h3>Nenhum conteúdo cadastrado por você ainda</h3>
                 <p>
                   {activeTypeFilter
-                    ? 'Ainda não há conteúdos cadastrados neste tipo. Adicione uma referência com URL original para exibi-la aqui.'
-                    : 'Adicione notícias, artigos, podcasts, documentários ou livros com URLs reais para montar sua curadoria.'}
+                    ? 'Ainda não há referências manuais neste tipo. Adicione uma referência com URL original para mantê-la separada da curadoria sincronizada.'
+                    : 'Adicione notícias, artigos, podcasts, documentários ou livros com URLs próprias para compor seu acervo manual.'}
                 </p>
                 <div className="ex-empty-actions">
                   <button
@@ -814,7 +1020,7 @@ export function ExplorePage({
               </div>
             ) : (
               <div className="ex-empty">
-                <h3>Nenhum conteúdo cadastrado corresponde ao filtro</h3>
+                <h3>Nenhum conteúdo manual corresponde ao filtro</h3>
                 <p>
                   Ajuste a pesquisa ou remova os filtros de tema e tipo para
                   visualizar suas referências cadastradas.
@@ -830,6 +1036,183 @@ export function ExplorePage({
             )}
           </section>
 
+          <section
+            className="ex-section ex-synced-section"
+            aria-labelledby="ex-synced-heading"
+          >
+            <div className="ex-sec-head">
+              <div>
+                <h2 id="ex-synced-heading">
+                  {activeTheme
+                    ? `Curadoria sincronizada · ${activeTheme.name}`
+                    : 'Curadoria sincronizada'}
+                </h2>
+                <p className="ex-sec-sub">
+                  Conteúdos reais descobertos sob demanda em fontes públicas e
+                  organizados automaticamente por tema e qualidade.
+                </p>
+              </div>
+              <div className="ex-sec-actions">
+                {syncCache.updatedAt && (
+                  <span className="ex-sec-meta">
+                    Atualizado em {formatSyncTimestamp(syncCache.updatedAt)}
+                  </span>
+                )}
+                <span className="ex-count-lbl">
+                  {filteredSyncedItems.length}{' '}
+                  {filteredSyncedItems.length === 1
+                    ? 'sincronizado'
+                    : 'sincronizados'}
+                </span>
+              </div>
+            </div>
+
+            {filteredSyncedItems.length > 0 ? (
+              <div className="ex-grid">
+                {filteredSyncedItems.map((item) => (
+                  <ExploreCard
+                    key={item.id}
+                    item={item}
+                    saved={entryByItemId.has(item.id)}
+                    folderLabel={getFolderLabel(item.id)}
+                    libraryNoteId={
+                      libraryNoteIdByExploreId.get(item.id) || null
+                    }
+                    onOpen={setDetailItem}
+                    onToggleSave={openSaveModalById}
+                    onAddToLibrary={
+                      onAddToLibrary ? handleAddToLibrary : undefined
+                    }
+                    onOpenLibraryNote={onOpenLibraryNote}
+                    onSelectTheme={(themeId) => setActiveThemeId(themeId)}
+                  />
+                ))}
+              </div>
+            ) : syncedItemsInScope.length === 0 ? (
+              <div className="ex-empty">
+                <h3>Nenhuma recomendação sincronizada neste recorte</h3>
+                <p>
+                  Use <strong>Atualizar conteúdos</strong> logo abaixo quando
+                  quiser buscar referências reais em fontes públicas abertas.
+                </p>
+              </div>
+            ) : (
+              <div className="ex-empty">
+                <h3>Nenhuma recomendação sincronizada corresponde ao filtro</h3>
+                <p>
+                  Limpe os filtros atuais para visualizar os demais itens
+                  sincronizados no cache local.
+                </p>
+                <button
+                  type="button"
+                  className="btn ghost sm"
+                  onClick={clearFilters}
+                >
+                  Limpar filtros
+                </button>
+              </div>
+            )}
+
+            <div className="ex-synced-footer" aria-live="polite">
+              <div className="ex-synced-footer-status">
+                {isSyncing ? (
+                  <div className="ex-sync-strip-main">
+                    <span className="ex-sync-dot is-active" aria-hidden="true" />
+                    <span>
+                      {syncProgress?.activeLabel ||
+                        'Consultando fontes públicas…'}
+                    </span>
+                  </div>
+                ) : syncFeedback ? (
+                  <div className="ex-sync-feedback">
+                    <div className="ex-sync-feedback-copy">
+                      {syncFeedback.status === 'error' ? (
+                        <span>
+                          Não foi possível atualizar as fontes externas no
+                          momento. Os conteúdos em cache anterior foram
+                          preservados.
+                        </span>
+                      ) : (
+                        <span>
+                          <strong>{syncFeedback.rawFoundCount}</strong>{' '}
+                          encontrados ·{' '}
+                          <strong>{syncFeedback.curatedSelectedCount}</strong>{' '}
+                          selecionados após curadoria ·{' '}
+                          <strong>
+                            {syncFeedback.respondedSources.length} de{' '}
+                            {syncFeedback.totalSources}
+                          </strong>{' '}
+                          fontes responderam
+                          {syncFeedback.updatedAt && (
+                            <>
+                              {' '}
+                              · Atualizado em{' '}
+                              {formatSyncTimestamp(syncFeedback.updatedAt)}
+                            </>
+                          )}
+                        </span>
+                      )}
+                      {syncFeedback.status === 'partial' &&
+                        syncFeedback.failedSources.length > 0 && (
+                          <small className="ex-sync-partial-note">
+                            Sem resposta de:{' '}
+                            {syncFeedback.failedSources
+                              .map((s) => s.sourceName)
+                              .join(', ')}
+                            . Resultados anteriores dessas fontes foram
+                            preservados.
+                          </small>
+                        )}
+                    </div>
+                    <button
+                      type="button"
+                      className="ibtn"
+                      aria-label="Fechar resumo da atualização"
+                      onClick={() => setSyncFeedback(null)}
+                    >
+                      <Ic n="x" s={14} />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="ex-sync-strip-idle">
+                    <span>
+                      {syncCache.updatedAt
+                        ? `Última atualização da curadoria sincronizada: ${formatSyncTimestamp(syncCache.updatedAt)}`
+                        : 'Curadoria sincronizada sob demanda · clique em Atualizar conteúdos para consultar todas as fontes públicas'}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="ex-synced-footer-actions">
+                {cooldownSeconds > 0 && (
+                  <span className="ex-sec-meta">
+                    Nova atualização disponível em {cooldownSeconds}s
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className="btn ex-sync-btn"
+                  disabled={isSyncing || cooldownSeconds > 0}
+                  aria-busy={isSyncing}
+                  title={
+                    isSyncing
+                      ? 'Sincronização em andamento…'
+                      : cooldownSeconds > 0
+                        ? `Aguarde ${cooldownSeconds}s para atualizar novamente`
+                        : 'Atualizar conteúdos reais de todas as fontes públicas'
+                  }
+                  onClick={handleSyncContents}
+                >
+                  <Ic n="refresh" s={15} />
+                  <span>
+                    {isSyncing ? 'Atualizando…' : 'Atualizar conteúdos'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </section>
+
           {renderDemoShowcase()}
         </>
       )}
@@ -839,7 +1222,9 @@ export function ExplorePage({
           <section className="ex-section" aria-labelledby="ex-area-heading">
             <div className="ex-sec-head">
               <div>
-                <h2 id="ex-area-heading">{currentSectionTab.label}</h2>
+                <h2 id="ex-area-heading">
+                  {currentSectionTab.label} · Cadastrados por você
+                </h2>
                 <p className="ex-sec-sub">{currentSectionTab.description}</p>
               </div>
               <div className="ex-sec-actions">
@@ -853,8 +1238,8 @@ export function ExplorePage({
                   </button>
                 )}
                 <span className="ex-count-lbl">
-                  {filteredRealItems.length}{' '}
-                  {filteredRealItems.length === 1
+                  {filteredManualItems.length}{' '}
+                  {filteredManualItems.length === 1
                     ? 'cadastrado'
                     : 'cadastrados'}
                 </span>
@@ -889,9 +1274,9 @@ export function ExplorePage({
               ))}
             </div>
 
-            {filteredRealItems.length > 0 ? (
+            {filteredManualItems.length > 0 ? (
               <div className="ex-grid">
-                {filteredRealItems.map((item) => (
+                {filteredManualItems.map((item) => (
                   <ExploreCard
                     key={item.id}
                     item={item}
@@ -910,14 +1295,14 @@ export function ExplorePage({
                   />
                 ))}
               </div>
-            ) : realItemsInScope.length === 0 ? (
+            ) : manualItemsInScope.length === 0 ? (
               <div className="ex-empty">
                 <h3>
-                  Nenhum conteúdo cadastrado em {currentSectionTab.label}
+                  Nenhum conteúdo manual cadastrado em {currentSectionTab.label}
                 </h3>
                 <p>
-                  Esta categoria ainda não possui referências reais salvas por
-                  você. Clique em Adicionar conteúdo para cadastrar a primeira.
+                  Esta categoria ainda não possui referências adicionadas
+                  manualmente por você.
                 </p>
                 <button
                   type="button"
@@ -930,9 +1315,9 @@ export function ExplorePage({
               </div>
             ) : (
               <div className="ex-empty">
-                <h3>Nenhum conteúdo cadastrado nesta combinação</h3>
+                <h3>Nenhum conteúdo manual nesta combinação</h3>
                 <p>
-                  Não há referências cadastradas para este filtro em{' '}
+                  Não há referências manuais para este filtro em{' '}
                   {currentSectionTab.label}.
                 </p>
                 <button
@@ -944,6 +1329,183 @@ export function ExplorePage({
                 </button>
               </div>
             )}
+          </section>
+
+          <section
+            className="ex-section ex-synced-section"
+            aria-labelledby="ex-area-synced-heading"
+          >
+            <div className="ex-sec-head">
+              <div>
+                <h2 id="ex-area-synced-heading">
+                  {currentSectionTab.label} · Curadoria sincronizada
+                </h2>
+                <p className="ex-sec-sub">
+                  Sugestões selecionadas sob demanda em fontes públicas para{' '}
+                  {currentSectionTab.label.toLowerCase()}.
+                </p>
+              </div>
+              <div className="ex-sec-actions">
+                {syncCache.updatedAt && (
+                  <span className="ex-sec-meta">
+                    Atualizado em {formatSyncTimestamp(syncCache.updatedAt)}
+                  </span>
+                )}
+                <span className="ex-count-lbl">
+                  {filteredSyncedItems.length}{' '}
+                  {filteredSyncedItems.length === 1
+                    ? 'sincronizado'
+                    : 'sincronizados'}
+                </span>
+              </div>
+            </div>
+
+            {filteredSyncedItems.length > 0 ? (
+              <div className="ex-grid">
+                {filteredSyncedItems.map((item) => (
+                  <ExploreCard
+                    key={item.id}
+                    item={item}
+                    saved={entryByItemId.has(item.id)}
+                    folderLabel={getFolderLabel(item.id)}
+                    libraryNoteId={
+                      libraryNoteIdByExploreId.get(item.id) || null
+                    }
+                    onOpen={setDetailItem}
+                    onToggleSave={openSaveModalById}
+                    onAddToLibrary={
+                      onAddToLibrary ? handleAddToLibrary : undefined
+                    }
+                    onOpenLibraryNote={onOpenLibraryNote}
+                    onSelectTheme={(themeId) => setActiveThemeId(themeId)}
+                  />
+                ))}
+              </div>
+            ) : syncedItemsInScope.length === 0 ? (
+              <div className="ex-empty">
+                <h3>
+                  Nenhuma curadoria sincronizada em {currentSectionTab.label}
+                </h3>
+                <p>
+                  Use <strong>Atualizar conteúdos</strong> logo abaixo para
+                  consultar fontes públicas desta categoria.
+                </p>
+              </div>
+            ) : (
+              <div className="ex-empty">
+                <h3>Nenhum item sincronizado nesta combinação</h3>
+                <p>
+                  Não há recomendações sincronizadas para este filtro em{' '}
+                  {currentSectionTab.label}.
+                </p>
+                <button
+                  type="button"
+                  className="btn ghost sm"
+                  onClick={clearFilters}
+                >
+                  Limpar filtros
+                </button>
+              </div>
+            )}
+
+            <div className="ex-synced-footer" aria-live="polite">
+              <div className="ex-synced-footer-status">
+                {isSyncing ? (
+                  <div className="ex-sync-strip-main">
+                    <span className="ex-sync-dot is-active" aria-hidden="true" />
+                    <span>
+                      {syncProgress?.activeLabel ||
+                        'Consultando fontes públicas…'}
+                    </span>
+                  </div>
+                ) : syncFeedback ? (
+                  <div className="ex-sync-feedback">
+                    <div className="ex-sync-feedback-copy">
+                      {syncFeedback.status === 'error' ? (
+                        <span>
+                          Não foi possível atualizar as fontes externas no
+                          momento. Os conteúdos em cache anterior foram
+                          preservados.
+                        </span>
+                      ) : (
+                        <span>
+                          <strong>{syncFeedback.rawFoundCount}</strong>{' '}
+                          encontrados ·{' '}
+                          <strong>{syncFeedback.curatedSelectedCount}</strong>{' '}
+                          selecionados após curadoria ·{' '}
+                          <strong>
+                            {syncFeedback.respondedSources.length} de{' '}
+                            {syncFeedback.totalSources}
+                          </strong>{' '}
+                          fontes responderam
+                          {syncFeedback.updatedAt && (
+                            <>
+                              {' '}
+                              · Atualizado em{' '}
+                              {formatSyncTimestamp(syncFeedback.updatedAt)}
+                            </>
+                          )}
+                        </span>
+                      )}
+                      {syncFeedback.status === 'partial' &&
+                        syncFeedback.failedSources.length > 0 && (
+                          <small className="ex-sync-partial-note">
+                            Sem resposta de:{' '}
+                            {syncFeedback.failedSources
+                              .map((s) => s.sourceName)
+                              .join(', ')}
+                            . Resultados anteriores dessas fontes foram
+                            preservados.
+                          </small>
+                        )}
+                    </div>
+                    <button
+                      type="button"
+                      className="ibtn"
+                      aria-label="Fechar resumo da atualização"
+                      onClick={() => setSyncFeedback(null)}
+                    >
+                      <Ic n="x" s={14} />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="ex-sync-strip-idle">
+                    <span>
+                      {syncCache.updatedAt
+                        ? `Última atualização da curadoria sincronizada: ${formatSyncTimestamp(syncCache.updatedAt)}`
+                        : 'Curadoria sincronizada sob demanda · clique em Atualizar conteúdos para consultar todas as fontes públicas'}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="ex-synced-footer-actions">
+                {cooldownSeconds > 0 && (
+                  <span className="ex-sec-meta">
+                    Nova atualização disponível em {cooldownSeconds}s
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className="btn ex-sync-btn"
+                  disabled={isSyncing || cooldownSeconds > 0}
+                  aria-busy={isSyncing}
+                  title={
+                    isSyncing
+                      ? 'Sincronização em andamento…'
+                      : cooldownSeconds > 0
+                        ? `Aguarde ${cooldownSeconds}s para atualizar novamente`
+                        : 'Atualizar conteúdos reais de todas as fontes públicas'
+                  }
+                  onClick={handleSyncContents}
+                >
+                  <Ic n="refresh" s={15} />
+                  <span>
+                    {isSyncing ? 'Atualizando…' : 'Atualizar conteúdos'}
+                  </span>
+                </button>
+              </div>
+            </div>
           </section>
 
           {renderDemoShowcase()}

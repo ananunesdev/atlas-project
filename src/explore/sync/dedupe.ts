@@ -3,6 +3,7 @@ import { norm } from '../../storage';
 import type {
   CuratedRejectionEntry,
   CuratedSyncCandidate,
+  NormalizedSyncRecord,
 } from './types';
 
 const DEDUPE_STOPWORDS = new Set([
@@ -33,6 +34,11 @@ const DEDUPE_STOPWORDS = new Set([
   'sob',
   'sobre',
   'entre',
+  'ao',
+  'aos',
+  'como',
+  'que',
+  'se',
   'the',
   'an',
   'and',
@@ -47,11 +53,17 @@ const DEDUPE_STOPWORDS = new Set([
   'from',
   'by',
   'about',
+  'how',
+  'why',
+  'what',
 ]);
 
 export function normalizeTitleForDedupe(rawTitle: string): string {
   const withoutTrailingOutlet = rawTitle
-    .replace(/\s+(?:[-–—|•·])\s+(?:DW Brasil|Agência Brasil|Aeon|Quanta Magazine|DEV Community|Wikipédia)$/i, '')
+    .replace(
+      /\s+(?:[-–—|•·])\s+(?:DW Brasil|Agência Brasil|Aeon|Quanta Magazine|DEV Community|Wikipédia)$/i,
+      '',
+    )
     .trim();
 
   return norm(withoutTrailingOutlet)
@@ -62,10 +74,49 @@ export function normalizeTitleForDedupe(rawTitle: string): string {
     .trim();
 }
 
-function significantTitleTokens(normalizedTitleKey: string): string[] {
+export function significantTitleTokens(normalizedTitleKey: string): string[] {
   return normalizedTitleKey
     .split(' ')
     .filter((t) => (t.length >= 2 || /^\d+$/.test(t)) && !DEDUPE_STOPWORDS.has(t));
+}
+
+export function extractSalientSubjectTokens(
+  record: Pick<NormalizedSyncRecord, 'title' | 'rawTopics'>,
+): string[] {
+  const titleTokens = significantTitleTokens(
+    normalizeTitleForDedupe(record.title),
+  );
+  const topicTokens = record.rawTopics
+    .flatMap((topic) =>
+      norm(topic)
+        .replace(/[^a-z0-9]+/g, ' ')
+        .split(' '),
+    )
+    .filter((t) => t.length >= 3 && !DEDUPE_STOPWORDS.has(t));
+
+  return [...new Set([...titleTokens, ...topicTokens])];
+}
+
+export function computeTokenOverlap(
+  tokensA: ReadonlyArray<string>,
+  tokensB: ReadonlyArray<string>,
+): { jaccard: number; containment: number; sharedCount: number } {
+  if (tokensA.length === 0 || tokensB.length === 0) {
+    return { jaccard: 0, containment: 0, sharedCount: 0 };
+  }
+  const setA = new Set(tokensA);
+  const setB = new Set(tokensB);
+  let sharedCount = 0;
+  for (const token of setA) {
+    if (setB.has(token)) sharedCount += 1;
+  }
+  const union = setA.size + setB.size - sharedCount;
+  const minSize = Math.min(setA.size, setB.size);
+  return {
+    jaccard: union > 0 ? sharedCount / union : 0,
+    containment: minSize > 0 ? sharedCount / minSize : 0,
+    sharedCount,
+  };
 }
 
 export function areTitlesNearDuplicate(
@@ -91,7 +142,7 @@ export function areTitlesNearDuplicate(
   const setA = new Set(tokensA);
   const setB = new Set(tokensB);
 
-  // If the meaningful tokens are identical once punctuation/articles/stopwords are removed
+  // Tokens significativos idênticos após remover pontuação e stopwords
   if (
     setA.size === setB.size &&
     setA.size >= 2 &&
@@ -100,19 +151,18 @@ export function areTitlesNearDuplicate(
     return true;
   }
 
-  // Require enough tokens to avoid false collisions on short 2-word titles
   if (setA.size < 4 || setB.size < 4) {
     return false;
   }
 
-  let intersection = 0;
-  for (const token of setA) {
-    if (setB.has(token)) intersection += 1;
-  }
-  const union = setA.size + setB.size - intersection;
-  const jaccard = union > 0 ? intersection / union : 0;
+  const { jaccard, containment, sharedCount } = computeTokenOverlap(
+    tokensA,
+    tokensB,
+  );
+  if (jaccard >= 0.78) return true;
+  if (sharedCount >= 4 && containment >= 0.85) return true;
 
-  return jaccard >= 0.85;
+  return false;
 }
 
 export function compareCandidatesDeterministic(

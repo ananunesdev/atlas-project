@@ -305,8 +305,9 @@ export function WeeklyBookHistoryModal({
 
         {books.length === 0 ? (
           <p className="ex-modal-sub">
-            Nenhum livro semanal cadastrado manualmente ainda. O destaque atual
-            exibe apenas o exemplo demonstrativo.
+            Nenhum livro semanal cadastrado manualmente no histórico. Quando
+            sincronizado, o destaque semanal é selecionado automaticamente pela
+            curadoria do Atlas.
           </p>
         ) : (
           <div className="ex-hist-list">

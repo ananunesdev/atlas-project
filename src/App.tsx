@@ -557,6 +557,13 @@ export default function App() {
         onAddToLibrary={addExploreItemToLibrary}
         onOpenLibraryNote={open}
         onExploreContentDeleted={pruneExploreRefFromNotes}
+        onExploreCatalogChange={() => {
+          const exp = loadExploreStore();
+          setExploreItems(
+            buildAllKnownExploreItems(exp, loadExploreSyncCache()),
+          );
+          setWeeklyBooks(exp.weeklyBooks);
+        }}
         onExploreActivityChange={() => {
           const exp = loadExploreStore();
           setExploreItems(

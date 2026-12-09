@@ -1,6 +1,7 @@
 export * from './connectors';
 export * from './curation';
 export * from './dedupe';
+export * from './orchestrator';
 export * from './scoring';
 export * from './sources';
 export * from './themes';

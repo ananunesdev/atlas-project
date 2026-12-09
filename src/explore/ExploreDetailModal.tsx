@@ -58,6 +58,7 @@ export function ExploreDetailModal({
     .join(', ');
   const origin = resolveItemOrigin(item);
   const isDemo = origin === 'demo';
+  const isManual = origin === 'manual';
   const isSynced = origin === 'synced';
   const isUnavailable =
     isSynced && item.syncMeta?.availability === 'unavailable_upstream';
@@ -119,6 +120,36 @@ export function ExploreDetailModal({
             <dt>Fonte</dt>
             <dd>{item.source}</dd>
           </div>
+          {item.author && (
+            <div>
+              <dt>Autoria</dt>
+              <dd>{item.author}</dd>
+            </div>
+          )}
+          {item.publisher && (
+            <div>
+              <dt>Editora / Publicação</dt>
+              <dd>{item.publisher}</dd>
+            </div>
+          )}
+          {item.editionInfo && (
+            <div>
+              <dt>Edição</dt>
+              <dd>{item.editionInfo}</dd>
+            </div>
+          )}
+          {item.language && (
+            <div>
+              <dt>Idioma</dt>
+              <dd>
+                {item.language === 'pt'
+                  ? 'Português'
+                  : item.language === 'en'
+                    ? 'Inglês'
+                    : 'Multilíngue'}
+              </dd>
+            </div>
+          )}
           {item.publishedAt && (
             <div>
               <dt>Data de publicação</dt>
@@ -168,7 +199,7 @@ export function ExploreDetailModal({
           </div>
         )}
 
-        {!isDemo && confirmingDelete && onDeleteContent && (
+        {isManual && confirmingDelete && onDeleteContent && (
           <div className="ex-confirm-box" role="alert">
             <p>
               <strong>Excluir definitivamente este conteúdo cadastrado?</strong>{' '}
@@ -211,7 +242,7 @@ export function ExploreDetailModal({
               </span>
             )}
 
-            {!isDemo && onEditContent && (
+            {isManual && onEditContent && (
               <button
                 type="button"
                 className="btn ghost sm"
@@ -222,7 +253,7 @@ export function ExploreDetailModal({
               </button>
             )}
 
-            {!isDemo && onDeleteContent && !confirmingDelete && (
+            {isManual && onDeleteContent && !confirmingDelete && (
               <button
                 type="button"
                 className="btn danger sm"

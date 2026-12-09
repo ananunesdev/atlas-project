@@ -17,6 +17,7 @@ const P = {
   explore: 'M12 3a9 9 0 100 18 9 9 0 000-18zM15.4 8.6l-1.9 4.9-4.9 1.9 1.9-4.9z',
   bookmark: 'M6 4h12a1 1 0 011 1v16l-7-4-7 4V5a1 1 0 011-1z',
   folder: 'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z',
+  refresh: 'M20 11a8 8 0 00-14.9-4M4 4v4h4M4 13a8 8 0 0014.9 4M20 20v-4h-4',
 } as const;
 
 export type IconName = keyof typeof P;

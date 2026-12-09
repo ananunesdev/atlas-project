@@ -182,6 +182,9 @@ export function canonicalizeExploreUrl(raw?: string): string {
 }
 
 export function weeklyBookToExploreItem(book: WeeklyBookEntry): ExploreItem {
+  const sourceLabel = book.source.includes(book.author)
+    ? book.source
+    : `${book.author} · ${book.source}`;
   return {
     id: book.id,
     type: 'livro',
@@ -189,13 +192,18 @@ export function weeklyBookToExploreItem(book: WeeklyBookEntry): ExploreItem {
     title: book.title,
     description: book.summary,
     editorialNote: book.editorialNote,
-    source: `${book.author} · ${book.source}`,
+    source: sourceLabel,
     url: book.url || '',
     publishedAt: book.publishedAt,
     createdAt: book.createdAt,
     status: book.status,
     origin: resolveItemOrigin(book),
     syncMeta: book.syncMeta,
+    author: book.author,
+    publisher: book.publisher,
+    editionInfo: book.coverEdition,
+    language: book.language,
+    coverUrl: book.coverUrl,
   };
 }
 
@@ -217,6 +225,11 @@ export function createExploreSnapshot(
     status: item.status,
     origin: resolveItemOrigin(item),
     syncMeta: item.syncMeta ? { ...item.syncMeta } : undefined,
+    author: item.author,
+    publisher: item.publisher,
+    editionInfo: item.editionInfo,
+    language: item.language,
+    coverUrl: item.coverUrl,
     snapshotAt,
   };
 }
@@ -250,6 +263,11 @@ export function snapshotToExploreItem(
     status: snapshot.status,
     origin,
     syncMeta,
+    author: snapshot.author,
+    publisher: snapshot.publisher,
+    editionInfo: snapshot.editionInfo,
+    language: snapshot.language,
+    coverUrl: snapshot.coverUrl,
   };
 }
 
@@ -261,6 +279,7 @@ function emptyStore(): ExploreStore {
     folders: [],
     savedEntries: [],
     weeklyBooks: [],
+    weeklyBookMode: 'auto',
     preservedSnapshots: {},
   };
 }
@@ -270,8 +289,16 @@ function emptySyncCache(): ExploreSyncedCache {
     version: 1,
     items: [],
     weeklyBook: null,
+    weeklyBookHistory: [],
     updatedAt: '',
   };
+}
+
+function sanitizeItemLanguage(
+  raw: unknown,
+): 'pt' | 'en' | 'multi' | undefined {
+  if (raw === 'pt' || raw === 'en' || raw === 'multi') return raw;
+  return undefined;
 }
 
 function sanitizeThemes(raw: unknown): ExploreThemeId[] {
@@ -309,6 +336,19 @@ function sanitizeSyncMeta(raw: unknown): ExploreSyncMeta | undefined {
       : new Date().toISOString();
   const availability =
     o.availability === 'unavailable_upstream' ? 'unavailable_upstream' : 'active';
+  const curationMethod =
+    o.curationMethod === 'rules' || o.curationMethod === 'rules+semantic'
+      ? o.curationMethod
+      : undefined;
+  const baselineScore =
+    typeof o.baselineScore === 'number' && Number.isFinite(o.baselineScore)
+      ? Math.max(0, Math.min(100, Math.round(o.baselineScore)))
+      : undefined;
+  const semanticAdjustment =
+    typeof o.semanticAdjustment === 'number' &&
+    Number.isFinite(o.semanticAdjustment)
+      ? Math.max(-18, Math.min(15, Math.round(o.semanticAdjustment)))
+      : undefined;
 
   return {
     provider,
@@ -318,6 +358,9 @@ function sanitizeSyncMeta(raw: unknown): ExploreSyncMeta | undefined {
     relevanceScore,
     lastSyncedAt,
     availability,
+    ...(curationMethod ? { curationMethod } : {}),
+    ...(baselineScore !== undefined ? { baselineScore } : {}),
+    ...(semanticAdjustment !== undefined ? { semanticAdjustment } : {}),
   };
 }
 
@@ -365,6 +408,21 @@ function sanitizeItem(
       ? o.createdAt.trim()
       : new Date().toISOString();
   const syncMeta = origin === 'synced' ? sanitizeSyncMeta(o.syncMeta) : undefined;
+  const author =
+    typeof o.author === 'string' && o.author.trim() ? o.author.trim() : undefined;
+  const publisher =
+    typeof o.publisher === 'string' && o.publisher.trim()
+      ? o.publisher.trim()
+      : undefined;
+  const editionInfo =
+    typeof o.editionInfo === 'string' && o.editionInfo.trim()
+      ? o.editionInfo.trim()
+      : undefined;
+  const language = sanitizeItemLanguage(o.language);
+  const coverUrl =
+    typeof o.coverUrl === 'string' && o.coverUrl.trim()
+      ? safeExploreUrl(o.coverUrl) || undefined
+      : undefined;
 
   return {
     id: o.id.trim(),
@@ -380,6 +438,11 @@ function sanitizeItem(
     status,
     origin,
     syncMeta,
+    author,
+    publisher,
+    editionInfo,
+    language,
+    coverUrl,
   };
 }
 
@@ -435,6 +498,25 @@ function sanitizeWeeklyBook(
         ? 'synced'
         : 'manual';
   const syncMeta = origin === 'synced' ? sanitizeSyncMeta(o.syncMeta) : undefined;
+  const publisher =
+    typeof o.publisher === 'string' && o.publisher.trim()
+      ? o.publisher.trim()
+      : undefined;
+  const language = sanitizeItemLanguage(o.language);
+  const coverUrl =
+    typeof o.coverUrl === 'string' && o.coverUrl.trim()
+      ? safeExploreUrl(o.coverUrl) || undefined
+      : undefined;
+  const coverKicker =
+    typeof o.coverKicker === 'string' && o.coverKicker.trim()
+      ? o.coverKicker.trim()
+      : undefined;
+  const coverEdition =
+    typeof o.coverEdition === 'string' && o.coverEdition.trim()
+      ? o.coverEdition.trim()
+      : publishedAt
+        ? `Edição · ${formatPublishedDate(publishedAt)}`
+        : 'Curadoria Atlas';
 
   return {
     id: o.id.trim(),
@@ -450,9 +532,11 @@ function sanitizeWeeklyBook(
     status,
     origin,
     syncMeta,
-    coverEdition: publishedAt
-      ? `Edição · ${formatPublishedDate(publishedAt)}`
-      : 'Curadoria Atlas',
+    publisher,
+    language,
+    coverUrl,
+    coverKicker,
+    coverEdition,
   };
 }
 
@@ -588,6 +672,16 @@ export function migrateExploreStore(parsed: unknown): ExploreStore {
   }
 
   const savedIds = savedEntries.map((entry) => entry.itemId);
+  const weeklyBookMode: 'auto' | 'manual' =
+    obj.weeklyBookMode === 'auto'
+      ? 'auto'
+      : obj.weeklyBookMode === 'manual'
+        ? weeklyBooks.length > 0
+          ? 'manual'
+          : 'auto'
+        : weeklyBooks.length > 0
+          ? 'manual'
+          : 'auto';
 
   return {
     version: 1,
@@ -596,6 +690,7 @@ export function migrateExploreStore(parsed: unknown): ExploreStore {
     folders,
     savedEntries,
     weeklyBooks,
+    weeklyBookMode,
     preservedSnapshots,
   };
 }
@@ -617,6 +712,14 @@ export function saveExploreStore(store: ExploreStore): boolean {
       ...store,
       version: 1,
       savedIds: store.savedEntries.map((entry) => entry.itemId),
+      weeklyBookMode:
+        store.weeklyBookMode === 'manual' && store.weeklyBooks.length > 0
+          ? 'manual'
+          : store.weeklyBookMode === 'auto'
+            ? 'auto'
+            : store.weeklyBooks.length > 0
+              ? 'manual'
+              : 'auto',
       preservedSnapshots: store.preservedSnapshots || {},
     };
     localStorage.setItem(EXPLORE_KEY, JSON.stringify(normalized));
@@ -643,6 +746,32 @@ export function loadExploreSyncCache(): ExploreSyncedCache {
     const weeklyBook = obj.weeklyBook
       ? sanitizeWeeklyBook(obj.weeklyBook, { forceSynced: true })
       : null;
+    const weeklyBookHistory = Array.isArray(obj.weeklyBookHistory)
+      ? obj.weeklyBookHistory
+          .map((entry) => {
+            if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+              return null;
+            }
+            const e = entry as Record<string, unknown>;
+            const id = typeof e.id === 'string' ? e.id.trim() : '';
+            const title = typeof e.title === 'string' ? e.title.trim() : '';
+            const weekKey = typeof e.weekKey === 'string' ? e.weekKey.trim() : '';
+            const selectedAt =
+              typeof e.selectedAt === 'string' ? e.selectedAt.trim() : '';
+            if (!id || !title || !weekKey) return null;
+            return { id, title, weekKey, selectedAt };
+          })
+          .filter(
+            (
+              e,
+            ): e is {
+              id: string;
+              title: string;
+              weekKey: string;
+              selectedAt: string;
+            } => Boolean(e),
+          )
+      : [];
     const updatedAt =
       typeof obj.updatedAt === 'string' ? obj.updatedAt.trim() : '';
 
@@ -650,6 +779,7 @@ export function loadExploreSyncCache(): ExploreSyncedCache {
       version: 1,
       items,
       weeklyBook,
+      weeklyBookHistory,
       updatedAt,
     };
   } catch {
@@ -669,7 +799,10 @@ export function saveExploreSyncCache(cache: ExploreSyncedCache): boolean {
       weeklyBook: cache.weeklyBook
         ? { ...cache.weeklyBook, status: 'real', origin: 'synced' }
         : null,
-      updatedAt: cache.updatedAt || new Date().toISOString(),
+      weeklyBookHistory: Array.isArray(cache.weeklyBookHistory)
+        ? cache.weeklyBookHistory.slice(0, 8)
+        : [],
+      updatedAt: typeof cache.updatedAt === 'string' ? cache.updatedAt : '',
     };
     localStorage.setItem(EXPLORE_SYNC_CACHE_KEY, JSON.stringify(normalized));
     return true;

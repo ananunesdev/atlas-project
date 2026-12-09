@@ -8,22 +8,23 @@ import type {
 
 interface ThemeRule {
   id: ExploreThemeId;
-  exactTerms: ReadonlyArray<string>;
+  coreTerms: ReadonlyArray<string>;
+  contextTerms: ReadonlyArray<string>;
   stemPrefixes: ReadonlyArray<string>;
   scopePriors?: Partial<Record<ExploreSourceScope, number>>;
 }
 
-const MIN_TEXTUAL_THEME_EVIDENCE = 4;
+const MIN_TEXTUAL_THEME_EVIDENCE = 5;
 const MAX_THEMES_PER_ITEM = 3;
 
 const THEME_RULES: ReadonlyArray<ThemeRule> = [
   {
     id: 'historia-cultura',
-    exactTerms: [
+    coreTerms: [
       'historia',
       'history',
-      'memoria',
-      'memory',
+      'historiografia',
+      'historiography',
       'patrimonio',
       'heritage',
       'acervo',
@@ -49,25 +50,29 @@ const THEME_RULES: ReadonlyArray<ThemeRule> = [
       'folklore',
       'biografia',
       'biography',
-      'seculo',
-      'century',
       'idade media',
       'middle ages',
       'historia urbana',
       'oral history',
       'memoria coletiva',
       'patrimonio cultural',
-      'indigenous',
-      'indigena',
-      'indigenas',
-      'colonial',
-      'colonialism',
       'colonialismo',
+      'colonialism',
       'world war',
       'guerra mundial',
       'civil war',
       'guerra civil',
       'documentario historico',
+    ],
+    contextTerms: [
+      'memoria',
+      'memory',
+      'seculo',
+      'century',
+      'indigenous',
+      'indigena',
+      'indigenas',
+      'colonial',
     ],
     stemPrefixes: [
       'histori',
@@ -85,14 +90,12 @@ const THEME_RULES: ReadonlyArray<ThemeRule> = [
   },
   {
     id: 'sociedade-politica',
-    exactTerms: [
+    coreTerms: [
       'politica',
       'politics',
       'political',
       'sociedade',
       'society',
-      'social',
-      'estado',
       'governo',
       'government',
       'parlamento',
@@ -100,7 +103,6 @@ const THEME_RULES: ReadonlyArray<ThemeRule> = [
       'congresso',
       'congress',
       'senado',
-      'camara',
       'constituicao',
       'constitution',
       'direitos humanos',
@@ -116,9 +118,6 @@ const THEME_RULES: ReadonlyArray<ThemeRule> = [
       'economic',
       'desigualdade',
       'inequality',
-      'trabalho',
-      'labor',
-      'labour',
       'educacao',
       'education',
       'saude publica',
@@ -137,16 +136,24 @@ const THEME_RULES: ReadonlyArray<ThemeRule> = [
       'institutions',
       'civic',
       'civico',
-      'voto',
-      'voting',
       'eleicao',
       'eleicoes',
       'election',
       'elections',
-      'direito',
       'ministerio publico',
       'regulacao',
       'regulation',
+    ],
+    contextTerms: [
+      'social',
+      'estado',
+      'camara',
+      'trabalho',
+      'labor',
+      'labour',
+      'voto',
+      'voting',
+      'direito',
       'lei',
     ],
     stemPrefixes: [
@@ -165,7 +172,7 @@ const THEME_RULES: ReadonlyArray<ThemeRule> = [
   },
   {
     id: 'psicologia-comportamento',
-    exactTerms: [
+    coreTerms: [
       'psicologia',
       'psychology',
       'psychological',
@@ -174,8 +181,6 @@ const THEME_RULES: ReadonlyArray<ThemeRule> = [
       'behaviour',
       'cognicao',
       'cognition',
-      'atencao',
-      'attention',
       'habito',
       'habitos',
       'habit',
@@ -195,29 +200,16 @@ const THEME_RULES: ReadonlyArray<ThemeRule> = [
       'psicoterapia',
       'psicanalise',
       'psychoanalysis',
-      'cerebro',
-      'brain',
-      'mente',
-      'mind',
       'consciencia',
       'consciousness',
-      'sono',
-      'sleep',
       'motivacao',
       'motivation',
-      'vies',
-      'bias',
       'empatia',
       'empathy',
-      'relacionamento',
       'saude mental',
       'mental health',
-      'aprendizado',
-      'learning',
       'personalidade',
       'personality',
-      'estresse',
-      'stress',
       'solidao',
       'loneliness',
       'mindfulness',
@@ -228,6 +220,25 @@ const THEME_RULES: ReadonlyArray<ThemeRule> = [
       'cognitiva',
       'behavioral',
       'comportamental',
+      'neurociencia',
+      'neuroscience',
+    ],
+    contextTerms: [
+      'atencao',
+      'attention',
+      'cerebro',
+      'brain',
+      'mente',
+      'mind',
+      'sono',
+      'sleep',
+      'vies',
+      'bias',
+      'relacionamento',
+      'aprendizado',
+      'learning',
+      'estresse',
+      'stress',
     ],
     stemPrefixes: [
       'psicolog',
@@ -240,14 +251,7 @@ const THEME_RULES: ReadonlyArray<ThemeRule> = [
   },
   {
     id: 'arte-literatura',
-    exactTerms: [
-      'arte',
-      'artes',
-      'art',
-      'arts',
-      'artistic',
-      'artistico',
-      'artistica',
+    coreTerms: [
       'literatura',
       'literature',
       'literary',
@@ -261,12 +265,7 @@ const THEME_RULES: ReadonlyArray<ThemeRule> = [
       'short story',
       'critica literaria',
       'literary criticism',
-      'musica',
-      'music',
-      'musical',
       'cinema',
-      'film',
-      'filme',
       'teatro',
       'theater',
       'theatre',
@@ -278,16 +277,12 @@ const THEME_RULES: ReadonlyArray<ThemeRule> = [
       'architecture',
       'fotografia',
       'photography',
-      'design',
       'tipografia',
       'typography',
       'estetica',
       'aesthetics',
       'escritor',
       'escritora',
-      'writer',
-      'poeta',
-      'poet',
       'romancista',
       'narrativa',
       'narrative',
@@ -295,9 +290,27 @@ const THEME_RULES: ReadonlyArray<ThemeRule> = [
       'fiction',
       'exposicao',
       'exhibition',
+      'opera',
+      'artes',
+      'artistic',
+      'artistico',
+      'artistica',
+    ],
+    contextTerms: [
+      'arte',
+      'art',
+      'arts',
+      'musica',
+      'music',
+      'musical',
+      'film',
+      'filme',
+      'design',
+      'writer',
+      'poeta',
+      'poet',
       'galeria',
       'gallery',
-      'opera',
       'danca',
       'dance',
       'quadrinhos',
@@ -315,7 +328,7 @@ const THEME_RULES: ReadonlyArray<ThemeRule> = [
   },
   {
     id: 'ciencia-tecnologia',
-    exactTerms: [
+    coreTerms: [
       'ciencia',
       'science',
       'scientific',
@@ -330,26 +343,12 @@ const THEME_RULES: ReadonlyArray<ThemeRule> = [
       'biology',
       'genetica',
       'genetics',
-      'dna',
-      'rna',
       'matematica',
       'mathematics',
-      'math',
       'astronomia',
       'astronomy',
-      'espaco',
-      'space',
-      'spacecraft',
       'spaceflight',
-      'rocket',
-      'foguete',
-      'orbita',
-      'orbit',
-      'nasa',
-      'esa',
-      'spacex',
-      'satelite',
-      'satellite',
+      'spacecraft',
       'telescopio',
       'telescope',
       'computacao',
@@ -359,39 +358,18 @@ const THEME_RULES: ReadonlyArray<ThemeRule> = [
       'artificial intelligence',
       'machine learning',
       'deep learning',
-      'llm',
-      'software',
-      'programacao',
-      'programming',
-      'typescript',
-      'javascript',
-      'python',
-      'rust',
-      'linux',
-      'open source',
       'algoritmo',
       'algorithm',
       'algorithms',
       'data science',
       'engenharia',
       'engineering',
-      'energia',
-      'energy',
-      'solar',
-      'nuclear',
-      'fusion',
       'medicina',
       'medicine',
       'vacina',
       'vaccine',
-      'pesquisa',
-      'research',
-      'laboratorio',
-      'laboratory',
       'ecologia',
       'ecology',
-      'clima',
-      'climate',
       'climate change',
       'mudanca climatica',
       'evolucao',
@@ -402,6 +380,47 @@ const THEME_RULES: ReadonlyArray<ThemeRule> = [
       'robotics',
       'neurociencia',
       'neuroscience',
+      'open source',
+      'biodiversidade',
+      'biodiversity',
+      'sustentabilidade',
+      'sustainability',
+    ],
+    contextTerms: [
+      'dna',
+      'rna',
+      'math',
+      'espaco',
+      'space',
+      'rocket',
+      'foguete',
+      'orbita',
+      'orbit',
+      'nasa',
+      'esa',
+      'spacex',
+      'satelite',
+      'satellite',
+      'llm',
+      'software',
+      'programacao',
+      'programming',
+      'typescript',
+      'javascript',
+      'python',
+      'rust',
+      'linux',
+      'energia',
+      'energy',
+      'solar',
+      'nuclear',
+      'fusion',
+      'pesquisa',
+      'research',
+      'laboratorio',
+      'laboratory',
+      'clima',
+      'climate',
       'webdev',
       'devops',
       'cloud',
@@ -414,10 +433,6 @@ const THEME_RULES: ReadonlyArray<ThemeRule> = [
       'ambientais',
       'environment',
       'environmental',
-      'sustentabilidade',
-      'sustainability',
-      'biodiversidade',
-      'biodiversity',
       'floresta',
       'florestas',
       'forest',
@@ -429,7 +444,11 @@ const THEME_RULES: ReadonlyArray<ThemeRule> = [
       'cientif',
       'tecnolog',
       'astrofis',
+      'astrophys',
       'astronom',
+      'exoplanet',
+      'observator',
+      'spectroscop',
       'biolog',
       'genet',
       'computac',
@@ -446,32 +465,28 @@ const THEME_RULES: ReadonlyArray<ThemeRule> = [
   },
   {
     id: 'filosofia-pensamento',
-    exactTerms: [
+    coreTerms: [
       'filosofia',
       'philosophy',
       'philosophical',
-      'pensamento',
-      'thought',
       'pensador',
       'thinker',
       'etica',
       'ethics',
       'ethical',
-      'moral',
-      'morality',
       'moralidade',
+      'morality',
       'epistemologia',
       'epistemology',
+      'epistemic',
       'ontologia',
       'ontology',
       'metafisica',
       'metaphysics',
       'logica',
       'logic',
-      'razao',
-      'reason',
-      'rationality',
       'racionalidade',
+      'rationality',
       'estoicismo',
       'stoicism',
       'stoic',
@@ -491,14 +506,10 @@ const THEME_RULES: ReadonlyArray<ThemeRule> = [
       'wisdom',
       'ceticismo',
       'skepticism',
-      'verdade',
-      'truth',
       'livre arbitrio',
       'free will',
       'dialetica',
       'dialectic',
-      'tratado',
-      'treatise',
       'platao',
       'plato',
       'aristoteles',
@@ -511,8 +522,18 @@ const THEME_RULES: ReadonlyArray<ThemeRule> = [
       'descartes',
       'socrates',
       'wittgenstein',
+    ],
+    contextTerms: [
+      'pensamento',
+      'thought',
+      'moral',
+      'razao',
+      'reason',
+      'verdade',
+      'truth',
+      'tratado',
+      'treatise',
       'meaning',
-      'epistemic',
     ],
     stemPrefixes: [
       'filosof',
@@ -525,24 +546,15 @@ const THEME_RULES: ReadonlyArray<ThemeRule> = [
   },
   {
     id: 'atualidades-mundo',
-    exactTerms: [
+    coreTerms: [
       'atualidades',
       'current events',
-      'mundo',
-      'world',
-      'global',
       'internacional',
       'international',
-      'conflito',
-      'conflict',
-      'crise',
-      'crisis',
-      'comercio',
-      'trade',
+      'diplomacia',
+      'diplomacy',
       'cupula',
       'summit',
-      'onu',
-      'un',
       'nacoes unidas',
       'united nations',
       'uniao europeia',
@@ -551,6 +563,34 @@ const THEME_RULES: ReadonlyArray<ThemeRule> = [
       'refugees',
       'migracao',
       'migration',
+      'seguranca alimentar',
+      'food security',
+      'inflacao',
+      'inflation',
+      'banco central',
+      'central bank',
+      'acordo internacional',
+      'tratado internacional',
+      'conjuntura',
+      'tarifas',
+      'tariffs',
+      'sancoes',
+      'sanctions',
+      'geopolitica',
+      'geopolitics',
+    ],
+    contextTerms: [
+      'mundo',
+      'world',
+      'global',
+      'conflito',
+      'conflict',
+      'crise',
+      'crisis',
+      'comercio',
+      'trade',
+      'onu',
+      'un',
       'brasil',
       'brazil',
       'america latina',
@@ -567,25 +607,10 @@ const THEME_RULES: ReadonlyArray<ThemeRule> = [
       'eua',
       'usa',
       'united states',
-      'seguranca alimentar',
-      'food security',
-      'inflacao',
-      'inflation',
-      'banco central',
-      'central bank',
       'emergencia',
       'emergency',
-      'acordo internacional',
-      'tratado internacional',
       'fronteira',
       'border',
-      'conjuntura',
-      'diplomacia',
-      'diplomacy',
-      'tarifas',
-      'tariffs',
-      'sancoes',
-      'sanctions',
       'noticias',
       'ultimas noticias',
     ],
@@ -619,9 +644,24 @@ function buildStemMatcher(stem: string): RegExp {
   return new RegExp(`(?:^|[^a-z0-9])${escaped}[a-z0-9]*(?:$|[^a-z0-9])`);
 }
 
+function sanitizeForThemeMatching(normalizedText: string): string {
+  if (!normalizedText) return '';
+  return normalizedText
+    .replace(/\bstate of the art\b/g, ' ')
+    .replace(/\bestado da arte\b/g, ' ')
+    .replace(/\b(?:keep|bear|never|change)\s+in\s+mind\b/g, ' ')
+    .replace(/\b(?:for\s+that|no)\s+reason\b/g, ' ')
+    .replace(/\breason\s+why\b/g, ' ')
+    .replace(/\b(?:hello|real|around\s+the)\s+world\b/g, ' ')
+    .replace(/\b(?:social\s+media|social\s+network(?:s)?|redes?\s+sociais?)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 interface CompiledThemeRule {
   id: ExploreThemeId;
-  exactMatchers: Array<{ label: string; regex: RegExp }>;
+  coreMatchers: Array<{ label: string; regex: RegExp }>;
+  contextMatchers: Array<{ label: string; regex: RegExp }>;
   stemMatchers: Array<{ label: string; regex: RegExp }>;
   scopePriors?: Partial<Record<ExploreSourceScope, number>>;
 }
@@ -629,7 +669,11 @@ interface CompiledThemeRule {
 const COMPILED_RULES: ReadonlyArray<CompiledThemeRule> = THEME_RULES.map(
   (rule) => ({
     id: rule.id,
-    exactMatchers: rule.exactTerms.map((term) => ({
+    coreMatchers: rule.coreTerms.map((term) => ({
+      label: term,
+      regex: buildExactMatcher(term),
+    })),
+    contextMatchers: rule.contextTerms.map((term) => ({
       label: term,
       regex: buildExactMatcher(term),
     })),
@@ -641,32 +685,45 @@ const COMPILED_RULES: ReadonlyArray<CompiledThemeRule> = THEME_RULES.map(
   }),
 );
 
+interface FieldMatchHits {
+  coreHits: string[];
+  contextHits: string[];
+  allHits: string[];
+}
+
 function findRuleMatches(
   text: string,
   rule: CompiledThemeRule,
-): string[] {
-  if (!text) return [];
-  const hits: string[] = [];
+): FieldMatchHits {
+  if (!text) return { coreHits: [], contextHits: [], allHits: [] };
+  const coreHits: string[] = [];
+  const contextHits: string[] = [];
   const seen = new Set<string>();
 
-  for (const m of rule.exactMatchers) {
-    if (m.regex.test(text)) {
-      if (!seen.has(m.label)) {
-        seen.add(m.label);
-        hits.push(m.label);
-      }
+  for (const m of rule.coreMatchers) {
+    if (m.regex.test(text) && !seen.has(m.label)) {
+      seen.add(m.label);
+      coreHits.push(m.label);
     }
   }
   for (const m of rule.stemMatchers) {
-    if (m.regex.test(text)) {
-      if (!seen.has(m.label)) {
-        seen.add(m.label);
-        hits.push(m.label);
-      }
+    if (m.regex.test(text) && !seen.has(m.label)) {
+      seen.add(m.label);
+      coreHits.push(m.label);
+    }
+  }
+  for (const m of rule.contextMatchers) {
+    if (m.regex.test(text) && !seen.has(m.label)) {
+      seen.add(m.label);
+      contextHits.push(m.label);
     }
   }
 
-  return hits;
+  return {
+    coreHits,
+    contextHits,
+    allHits: [...coreHits, ...contextHits],
+  };
 }
 
 export interface ThemeClassificationOutcome {
@@ -679,34 +736,68 @@ export interface ThemeClassificationOutcome {
 export function classifyRecordThemes(
   record: NormalizedSyncRecord,
 ): ThemeClassificationOutcome {
-  const normalizedTitle = norm(record.title);
-  const normalizedTopics = norm(record.rawTopics.join(' · '));
-  const normalizedDescription = norm(record.description);
+  const normalizedTitle = sanitizeForThemeMatching(norm(record.title));
+  const normalizedTopics = sanitizeForThemeMatching(
+    norm(record.rawTopics.join(' · ')),
+  );
+  const normalizedDescription = sanitizeForThemeMatching(
+    norm(record.description),
+  );
 
-  const scored: ThemeMatchResult[] = [];
+  const scored: Array<
+    ThemeMatchResult & { coreCount: number; distinctHitCount: number }
+  > = [];
 
   for (const rule of COMPILED_RULES) {
-    const titleHits = findRuleMatches(normalizedTitle, rule);
-    const topicHits = findRuleMatches(normalizedTopics, rule);
-    const descHits = findRuleMatches(normalizedDescription, rule);
+    const titleRes = findRuleMatches(normalizedTitle, rule);
+    const topicRes = findRuleMatches(normalizedTopics, rule);
+    const descRes = findRuleMatches(normalizedDescription, rule);
 
     const matchedFields: ThemeMatchResult['matchedFields'] = [];
     let textualScore = 0;
 
-    if (titleHits.length > 0) {
+    if (titleRes.allHits.length > 0) {
       matchedFields.push('title');
-      textualScore += Math.min(titleHits.length * 4, 12);
+      const titlePts = titleRes.coreHits.length * 4 + titleRes.contextHits.length * 2;
+      textualScore += Math.min(titlePts, 12);
     }
-    if (topicHits.length > 0) {
+    if (topicRes.allHits.length > 0) {
       matchedFields.push('topics');
-      textualScore += Math.min(topicHits.length * 4, 12);
+      const topicPts = topicRes.coreHits.length * 3 + topicRes.contextHits.length * 2;
+      textualScore += Math.min(topicPts, 10);
     }
-    if (descHits.length > 0) {
+    if (descRes.allHits.length > 0) {
       matchedFields.push('description');
-      textualScore += Math.min(descHits.length * 2, 8);
+      const descPts = descRes.coreHits.length * 2 + descRes.contextHits.length * 1;
+      textualScore += Math.min(descPts, 10);
     }
 
-    if (textualScore < MIN_TEXTUAL_THEME_EVIDENCE) {
+    const coreSet = new Set([
+      ...titleRes.coreHits,
+      ...topicRes.coreHits,
+      ...descRes.coreHits,
+    ]);
+    const allDistinct = new Set([
+      ...titleRes.allHits,
+      ...topicRes.allHits,
+      ...descRes.allHits,
+    ]);
+
+    // Exige evidência temática real e evita correspondência superficial isolada:
+    // - pontuação textual mínima de 5;
+    // - ao menos 2 sinais distintos OU 2 campos distintos corroborando;
+    // - se não houver termo nuclear (core/stem), exige pelo menos 3 sinais distintos em >= 2 campos.
+    const hasCoreEvidence = coreSet.size >= 1;
+    const hasCorroboration =
+      allDistinct.size >= 2 || matchedFields.length >= 2;
+    const hasStrongContextOnlyEvidence =
+      allDistinct.size >= 3 && matchedFields.length >= 2;
+
+    if (
+      textualScore < MIN_TEXTUAL_THEME_EVIDENCE ||
+      !hasCorroboration ||
+      (!hasCoreEvidence && !hasStrongContextOnlyEvidence)
+    ) {
       continue;
     }
 
@@ -715,10 +806,16 @@ export function classifyRecordThemes(
       matchedFields.push('scope');
     }
 
-    const combinedKeywords = [...new Set([...titleHits, ...topicHits, ...descHits])].slice(
-      0,
-      6,
-    );
+    const combinedKeywords = [
+      ...new Set([
+        ...titleRes.coreHits,
+        ...topicRes.coreHits,
+        ...descRes.coreHits,
+        ...titleRes.contextHits,
+        ...topicRes.contextHits,
+        ...descRes.contextHits,
+      ]),
+    ].slice(0, 6);
 
     scored.push({
       themeId: rule.id,
@@ -726,6 +823,8 @@ export function classifyRecordThemes(
       textualScore,
       matchedKeywords: combinedKeywords,
       matchedFields,
+      coreCount: coreSet.size,
+      distinctHitCount: allDistinct.size,
     });
   }
 
@@ -735,17 +834,30 @@ export function classifyRecordThemes(
       themeIds: [],
       rejectedReason: 'no_theme_match',
       diagnosticDetail:
-        'Evidência temática insuficiente no título, tópicos e descrição para classificação nas 7 categorias do Atlas.',
+        'Evidência temática insuficiente ou superficial no título, tópicos e descrição para classificação nas 7 categorias do Atlas.',
     };
   }
 
-  scored.sort((a, b) => b.score - a.score || b.textualScore - a.textualScore || a.themeId.localeCompare(b.themeId));
+  scored.sort(
+    (a, b) =>
+      b.score - a.score ||
+      b.textualScore - a.textualScore ||
+      b.coreCount - a.coreCount ||
+      a.themeId.localeCompare(b.themeId),
+  );
 
   const top = scored[0];
-  const secondaryThreshold = Math.max(5, Math.ceil(top.score * 0.55));
+  const secondaryThreshold = Math.max(6, Math.ceil(top.textualScore * 0.58));
   const selected = scored
-    .filter((entry, idx) => idx === 0 || entry.textualScore >= secondaryThreshold)
-    .slice(0, MAX_THEMES_PER_ITEM);
+    .filter(
+      (entry, idx) =>
+        idx === 0 ||
+        (entry.textualScore >= secondaryThreshold &&
+          entry.coreCount >= 1 &&
+          entry.distinctHitCount >= 2),
+    )
+    .slice(0, MAX_THEMES_PER_ITEM)
+    .map(({ coreCount: _c, distinctHitCount: _d, ...rest }) => rest);
 
   return {
     matches: selected,

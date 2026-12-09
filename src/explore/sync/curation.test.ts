@@ -6,24 +6,41 @@ import {
   loadExploreSyncCache,
   mergeDisplayExploreItems,
   saveExploreStore,
+  saveExploreSyncCache,
 } from '../storage';
 import type { ExploreStore, ExploreSyncedCache, ExploreThemeId } from '../types';
 import {
+  areTitlesNearDuplicate,
+  assessCategorySpecificQuality,
+  assessIntellectualDepth,
+  buildHybridEditorialNote,
   buildStableSyncedItemId,
   buildTransparentEditorialNote,
   classifyRecordThemes,
   commitCuratedSyncToCache,
+  computeSemanticScoreAdjustment,
   curateSyncRecords,
+  curateSyncRecordsWithSemantics,
   evaluateRecencyScore,
+  evaluateSourceCredibility,
+  fuseSemanticScoreBreakdown,
   mergeCuratedCatalogWithCache,
   normalizeAeonRss,
   normalizeDwBrasilRss,
   normalizeOpenLibraryJson,
   normalizeSpaceflightNewsJson,
   normalizeTitleForDedupe,
+  rotateWeeklyBookRecommendation,
   scoreCuratedCandidate,
+  SEMANTIC_MAX_ADJUSTMENT,
+  SEMANTIC_MIN_ADJUSTMENT,
+  validateSemanticItemAssessment,
 } from './index';
-import type { NormalizedSyncRecord } from './types';
+import type {
+  NormalizedSyncRecord,
+  SemanticEvaluationAdapter,
+  SemanticItemAssessment,
+} from './types';
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) {
@@ -60,6 +77,10 @@ function makeRecord(
     title: overrides.title,
     description: overrides.description,
     author: overrides.author,
+    publisher: overrides.publisher,
+    editionInfo: overrides.editionInfo,
+    detectedLanguages: overrides.detectedLanguages,
+    hasSyntheticDescription: overrides.hasSyntheticDescription,
     url: rawUrl,
     canonicalUrl: overrides.canonicalUrl ?? canonicalizeExploreUrl(rawUrl),
     publishedAt: overrides.publishedAt ?? '2026-11-28',
@@ -70,8 +91,8 @@ function makeRecord(
 }
 
 const REFERENCE_DATE = new Date('2026-12-05T12:00:00.000Z');
-const tests: Array<{ name: string; fn: () => void }> = [];
-function test(name: string, fn: () => void): void {
+const tests: Array<{ name: string; fn: () => void | Promise<void> }> = [];
+function test(name: string, fn: () => void | Promise<void>): void {
   tests.push({ name, fn });
 }
 
@@ -843,10 +864,1374 @@ test('12. Compatibilidade direta com saídas dos normalizadores da Etapa 2A', ()
   );
 });
 
-let passed = 0;
-for (const t of tests) {
-  t.fn();
-  passed += 1;
-  console.log(`PASS: ${t.name}`);
+test('13. Etapa 2D: Avaliação diferenciada das fontes por natureza editorial e metadados verificáveis', () => {
+  const aeonEssay = makeRecord({
+    externalId: 'src-aeon',
+    sourceId: 'aeon-essays',
+    sourceName: 'Aeon',
+    sourceScope: 'essays',
+    type: 'artigo',
+    title: 'Epistemology of memory and moral attention in civic life',
+    description:
+      'Philosophical essay analyzing how historical memory, argument and empirical evidence shape moral reasoning in society.',
+    author: 'Sarah Bakewell',
+    rawTopics: ['philosophy', 'ethics', 'memory'],
+  });
+  const quantaArticle = makeRecord({
+    externalId: 'src-quanta',
+    sourceId: 'quanta-magazine',
+    sourceName: 'Quanta Magazine',
+    sourceScope: 'essays',
+    type: 'artigo',
+    title: 'How statistical physics illuminates neural computation',
+    description:
+      'Investigative science article explaining mathematical models, laboratory findings and theory in computational neuroscience.',
+    author: 'Jordana Cepelewicz',
+    rawTopics: ['physics', 'neuroscience', 'mathematics'],
+  });
+  const completeCrossref = makeRecord({
+    externalId: 'src-crossref-full',
+    sourceId: 'crossref',
+    sourceName: 'Mind & Language',
+    sourceScope: 'academic',
+    type: 'artigo',
+    title: 'Empirical study of epistemic trust and scientific reasoning',
+    description:
+      'Experimental study analyzing cognitive biases, logical inference and philosophical argumentation across longitudinal cohorts.',
+    author: 'Elena Costa',
+    publisher: 'Mind & Language',
+    rawTopics: ['Mind & Language', 'academic', 'philosophy'],
+  });
+  const incompleteCrossref = makeRecord({
+    externalId: 'src-crossref-weak',
+    sourceId: 'crossref',
+    sourceName: 'Crossref',
+    sourceScope: 'academic',
+    type: 'artigo',
+    title: 'Brief research note on attention and perception',
+    description:
+      'Short exploratory study discussing attention and cognitive science findings.',
+    rawTopics: ['academic', 'cognitive'],
+  });
+  const devToPost = makeRecord({
+    externalId: 'src-devto',
+    sourceId: 'dev-to',
+    sourceName: 'DEV Community',
+    sourceScope: 'essays',
+    type: 'artigo',
+    title: 'How software architecture supports personal knowledge archives',
+    description:
+      'Practical essay explaining software architecture, open source research tools and empirical workflow design.',
+    author: 'Lucas Andrade',
+    rawTopics: ['software', 'opensource'],
+  });
+  const wikiEntry = makeRecord({
+    externalId: 'src-wiki',
+    sourceId: 'wikipedia-pt',
+    sourceName: 'Wikipédia (PT)',
+    sourceScope: 'encyclopedic',
+    type: 'artigo',
+    title: 'Epistemologia e história da ciência',
+    description:
+      'A epistemologia investiga a natureza, as origens e a validade do conhecimento científico ao longo da história filosófica.',
+    rawTopics: ['enciclopédia', 'referência'],
+  });
+
+  const evalAeon = evaluateSourceCredibility(aeonEssay);
+  const evalQuanta = evaluateSourceCredibility(quantaArticle);
+  const evalCrossrefFull = evaluateSourceCredibility(completeCrossref);
+  const evalCrossrefWeak = evaluateSourceCredibility(incompleteCrossref);
+  const evalDevTo = evaluateSourceCredibility(devToPost);
+  const evalWiki = evaluateSourceCredibility(wikiEntry);
+
+  assert(
+    evalAeon.score > evalDevTo.score && evalQuanta.score > evalWiki.score,
+    `Aeon (${evalAeon.score}) e Quanta (${evalQuanta.score}) devem superar DEV Community (${evalDevTo.score}) e Wikipédia (${evalWiki.score})`,
+  );
+  assert(
+    evalCrossrefFull.score > evalCrossrefWeak.score,
+    `Crossref completo (${evalCrossrefFull.score}) deve superar Crossref incompleto (${evalCrossrefWeak.score})`,
+  );
+  assert(
+    evalDevTo.limitations.some((l) => l.includes('sem revisão editorial formal')),
+    'limitação explícita de plataforma aberta registrada',
+  );
+  assert(
+    evalWiki.limitations.some((l) => l.includes('enciclopédico introdutório')),
+    'limitação explícita de verbete enciclopédico registrada',
+  );
+});
+
+test('14. Etapa 2D: Classificação temática exige evidência real e bloqueia falsos positivos idiomáticos', () => {
+  const idiomFalsePositive = makeRecord({
+    externalId: 'fp-idiom',
+    sourceId: 'dev-to',
+    sourceName: 'DEV Community',
+    sourceScope: 'essays',
+    type: 'artigo',
+    title: 'Building a state of the art CSS button around the world',
+    description:
+      'Keep in mind that for that reason we built a simple UI widget for social media banners.',
+    author: 'Bob Dev',
+    rawTopics: ['css', 'frontend'],
+  });
+
+  const isolatedWord = makeRecord({
+    externalId: 'fp-isolated',
+    sourceId: 'dw-brasil',
+    sourceName: 'DW Brasil',
+    sourceScope: 'broad_news',
+    type: 'noticia',
+    title: 'Agenda cultural do fim de semana no Brasil',
+    description:
+      'Guia curto de passeios ao ar livre e roteiro gastronômico sem enfoque temático aprofundado.',
+    rawTopics: ['lazer'],
+  });
+
+  const fp1 = classifyRecordThemes(idiomFalsePositive);
+  const fp2 = classifyRecordThemes(isolatedWord);
+  assertEqual(fp1.rejectedReason, 'no_theme_match', 'expressão idiomática não gera tema falso');
+  assertEqual(fp2.rejectedReason, 'no_theme_match', 'palavra isolada "Brasil" não força atualidades-mundo');
+
+  const curated = curateSyncRecords([idiomFalsePositive, isolatedWord], {
+    referenceDate: REFERENCE_DATE,
+  });
+  assertEqual(curated.items.length, 0, 'nenhum falso positivo aceito');
+});
+
+test('15. Etapa 2D: Profundidade intelectual supera clickbait, listicle e texto longo repetitivo', () => {
+  const clickbait = makeRecord({
+    externalId: 'cb-1',
+    sourceId: 'dev-to',
+    sourceName: 'DEV Community',
+    sourceScope: 'essays',
+    type: 'artigo',
+    title: 'Top 10 mind-blowing artificial intelligence hacks you wont believe!!!',
+    description:
+      'Subscribe now for quick machine learning and algorithms tips #ai #tech #coding #viral',
+    author: 'Growth Hacker',
+    rawTopics: ['artificial intelligence', 'programming'],
+  });
+
+  const keywordStuffing = makeRecord({
+    externalId: 'ks-1',
+    sourceId: 'dev-to',
+    sourceName: 'DEV Community',
+    sourceScope: 'essays',
+    type: 'artigo',
+    title: 'Artificial intelligence philosophy science history ethics',
+    description:
+      'artificial intelligence, artificial intelligence, science, science, technology, philosophy, ethics, history, society, research, artificial intelligence, science, technology, philosophy, ethics, history',
+    author: 'SEO Bot',
+    rawTopics: ['science', 'philosophy'],
+  });
+
+  const conciseAnalytical = makeRecord({
+    externalId: 'deep-1',
+    sourceId: 'aeon-essays',
+    sourceName: 'Aeon',
+    sourceScope: 'essays',
+    type: 'artigo',
+    title: 'How algorithmic prediction reshapes epistemic responsibility',
+    description:
+      'This essay investigates how statistical models alter human judgment, moral agency and historical standards of scientific evidence.',
+    author: 'Miriam Silva',
+    rawTopics: ['philosophy', 'science', 'ethics'],
+  });
+
+  const verboseShallow = makeRecord({
+    externalId: 'long-shallow',
+    sourceId: 'dev-to',
+    sourceName: 'DEV Community',
+    sourceScope: 'essays',
+    type: 'artigo',
+    title: 'Thoughts on modern artificial intelligence tools today',
+    description:
+      'Modern artificial intelligence tools are everywhere today and many developers like modern artificial intelligence tools for many daily tasks and tools and more modern tools every single week in software.',
+    author: 'Generic Author',
+    rawTopics: ['ai', 'software'],
+  });
+
+  const deepEval = assessIntellectualDepth(conciseAnalytical);
+  const cbEval = assessIntellectualDepth(clickbait);
+  assert(deepEval.dimensions.length >= 3, 'texto analítico conciso ativa >= 3 dimensões');
+  assert(cbEval.isClickbaitOrHype, 'clickbait detectado');
+
+  const curatedRejections = curateSyncRecords([clickbait, keywordStuffing], {
+    referenceDate: REFERENCE_DATE,
+  });
+  assertEqual(curatedRejections.items.length, 0, 'clickbait e keyword stuffing rejeitados');
+  assert(
+    curatedRejections.rejected.every((r) => r.reason === 'low_intellectual_depth'),
+    'motivo low_intellectual_depth atribuído a clickbait e stuffing',
+  );
+
+  const deepScore = scoreCuratedCandidate(
+    conciseAnalytical,
+    classifyRecordThemes(conciseAnalytical).matches,
+    REFERENCE_DATE,
+  );
+  const shallowScore = scoreCuratedCandidate(
+    verboseShallow,
+    classifyRecordThemes(verboseShallow).matches,
+    REFERENCE_DATE,
+  );
+  assert(
+    deepScore.descriptionQuality > shallowScore.descriptionQuality &&
+      deepScore.total > shallowScore.total,
+    `conteúdo analítico conciso (${deepScore.total}) deve superar texto longo superficial (${shallowScore.total})`,
+  );
+});
+
+test('16. Etapa 2D: Regras específicas de qualidade e metadados por categoria', () => {
+  const undatedNews = makeRecord({
+    externalId: 'cat-news-nodate',
+    sourceId: 'dw-brasil',
+    sourceName: 'DW Brasil',
+    sourceScope: 'broad_news',
+    type: 'noticia',
+    title: 'Acordo internacional sobre política climática e energia renovável',
+    description:
+      'Reportagem analisa tratado diplomático e impactos econômicos para políticas públicas de transição energética.',
+    publishedAt: '',
+    rawTopics: ['mundo', 'economia'],
+  });
+  // Override publishedAt explicitly to undefined
+  undatedNews.publishedAt = undefined;
+
+  const staleNews = makeRecord({
+    externalId: 'cat-news-stale',
+    sourceId: 'dw-brasil',
+    sourceName: 'DW Brasil',
+    sourceScope: 'broad_news',
+    type: 'noticia',
+    title: 'Cúpula diplomática sobre comércio global e segurança alimentar',
+    description:
+      'Representantes internacionais debateram tarifas comerciais e cooperação multilateral em encontro econômico.',
+    publishedAt: '2026-06-01',
+    rawTopics: ['mundo', 'diplomacia'],
+  });
+
+  const devNoAuthor = makeRecord({
+    externalId: 'cat-dev-noauth',
+    sourceId: 'dev-to',
+    sourceName: 'DEV Community',
+    sourceScope: 'essays',
+    type: 'artigo',
+    title: 'Software architecture and distributed systems theory',
+    description:
+      'Detailed essay explaining distributed systems algorithms, consensus mechanisms and empirical engineering research.',
+    rawTopics: ['software', 'algorithms'],
+  });
+
+  const wikiDisambig = makeRecord({
+    externalId: 'cat-wiki-disambig',
+    sourceId: 'wikipedia-pt',
+    sourceName: 'Wikipédia (PT)',
+    sourceScope: 'encyclopedic',
+    type: 'artigo',
+    title: 'Filosofia (desambiguação)',
+    description:
+      'Filosofia pode referir-se a diversos conceitos, obras literárias, revistas acadêmicas ou correntes históricas.',
+    rawTopics: ['filosofia', 'história'],
+  });
+
+  const crossrefNoMeta = makeRecord({
+    externalId: 'cat-cr-nometa',
+    sourceId: 'crossref',
+    sourceName: 'Crossref',
+    sourceScope: 'academic',
+    type: 'artigo',
+    title: 'Epistemological foundations of behavioral science',
+    description:
+      'Academic investigation into empirical methodology, cognitive theory and scientific reasoning in psychology.',
+    rawTopics: ['philosophy', 'psychology'],
+  });
+
+  const podNoShow = makeRecord({
+    externalId: 'cat-pod-noshow',
+    sourceId: 'apple-podcasts',
+    sourceName: 'Apple Podcasts',
+    sourceScope: 'podcasts',
+    type: 'podcast',
+    title: 'Conversa sobre filosofia contemporânea e atenção',
+    description:
+      'Episódio sobre cognição humana, filosofia moral e impacto das redes digitais na saúde mental.',
+    rawTopics: ['Philosophy', 'Psychology'],
+  });
+
+  const videoRawClip = makeRecord({
+    externalId: 'cat-vid-raw',
+    sourceId: 'wikimedia-commons',
+    sourceName: 'Wikimedia Commons',
+    sourceScope: 'documentaries',
+    type: 'video',
+    title: 'Raw footage of university history library hall',
+    description:
+      'Camera test recorded inside a historical archive museum building for documentation purposes.',
+    author: 'Archive Team',
+    rawTopics: ['history', 'archive'],
+  });
+
+  const bookNoAuthor = makeRecord({
+    externalId: 'cat-book-noauth',
+    sourceId: 'open-library',
+    sourceName: 'Open Library',
+    sourceScope: 'books',
+    type: 'livro',
+    title: 'História crítica da filosofia moderna',
+    description:
+      'Estudo filosófico sobre racionalismo, empirismo e pensamento ético na modernidade europeia.',
+    publishedAt: '1999',
+    rawTopics: ['philosophy', 'history'],
+  });
+
+  const invalidPool = [
+    undatedNews,
+    staleNews,
+    devNoAuthor,
+    wikiDisambig,
+    crossrefNoMeta,
+    podNoShow,
+    videoRawClip,
+    bookNoAuthor,
+  ];
+
+  for (const rec of invalidPool) {
+    const check = assessCategorySpecificQuality(rec, REFERENCE_DATE);
+    assert(
+      !check.ok && check.reason === 'insufficient_category_metadata',
+      `Esperava insufficient_category_metadata para ${rec.externalId}, obteve ${JSON.stringify(check)}`,
+    );
+  }
+
+  const curated = curateSyncRecords(invalidPool, { referenceDate: REFERENCE_DATE });
+  assertEqual(curated.items.length, 0, 'todos os 8 registros com metadados insuficientes rejeitados');
+});
+
+test('17. Etapa 2D: Diversidade de assunto (similar_subject), cobertura de temas e deduplicação por título próximo', () => {
+  const nearA = normalizeTitleForDedupe(
+    'How quantum physics explains biological navigation in migratory birds',
+  );
+  const nearB = normalizeTitleForDedupe(
+    'How quantum physics explains biological navigation of migratory birds',
+  );
+  assert(
+    areTitlesNearDuplicate(nearA, nearB),
+    'títulos quase idênticos detectados como equivalentes',
+  );
+
+  // Mesmo assunto em dois registros com URLs/títulos distintos -> segundo descartado por similar_subject
+  const art1 = makeRecord({
+    externalId: 'sub-1',
+    sourceId: 'aeon-essays',
+    sourceName: 'Aeon',
+    sourceScope: 'essays',
+    type: 'artigo',
+    title: 'Stoic ethics and civic resilience in classical antiquity',
+    description:
+      'Philosophical analysis of stoic ethics, virtue and emotional self-regulation in classical antiquity.',
+    author: 'Author A',
+    rawTopics: ['stoicism', 'seneca', 'epictetus', 'virtue', 'ataraxia', 'ethics', 'philosophy'],
+  });
+  const art2 = makeRecord({
+    externalId: 'sub-2',
+    sourceId: 'quanta-magazine',
+    sourceName: 'Quanta Magazine',
+    sourceScope: 'essays',
+    type: 'artigo',
+    title: 'Stoic ethics and emotional resilience in modern philosophy',
+    description:
+      'Another essay examining ancient stoic philosophy, moral virtue and emotional resilience today.',
+    author: 'Author B',
+    rawTopics: ['stoicism', 'seneca', 'epictetus', 'virtue', 'ataraxia', 'ethics', 'philosophy'],
+  });
+
+  const curated = curateSyncRecords([art1, art2], {
+    referenceDate: REFERENCE_DATE,
+  });
+  assertEqual(curated.items.length, 1, 'segundo item de assunto equivalente descartado');
+  assert(
+    curated.rejected.some(
+      (r) => r.recordId === art2.id && r.reason === 'similar_subject',
+    ),
+    'descarte registrado com motivo similar_subject',
+  );
+});
+
+test('18. Etapa 2D: Seleção de livros (prioridade em português, bloqueio de estrangeiro sem sinopse e aceitação de estrangeiro completo)', () => {
+  const foreignSynthetic = makeRecord({
+    externalId: 'OL-syn-en',
+    sourceId: 'open-library',
+    sourceName: 'John Doe · Open Library',
+    sourceScope: 'books',
+    type: 'livro',
+    title: 'Lectures on Logic and Scientific Method',
+    description: 'Autoria: John Doe · Primeira publicação: 1972 · Assuntos: Logic, Philosophy',
+    author: 'John Doe',
+    publishedAt: '1972',
+    editionInfo: '1ª pub. 1972',
+    language: 'en',
+    detectedLanguages: ['eng'],
+    hasSyntheticDescription: true,
+    rawTopics: ['Philosophy', 'Logic'],
+  });
+
+  const foreignFull = makeRecord({
+    externalId: 'OL-full-en',
+    sourceId: 'open-library',
+    sourceName: 'Karl Popper · Open Library',
+    sourceScope: 'books',
+    type: 'livro',
+    title: 'The Logic of Scientific Discovery',
+    description:
+      'Classic philosophical treatise examining falsifiability, empirical evidence and scientific theory construction across physics and epistemology.',
+    author: 'Karl Popper',
+    publishedAt: '1959',
+    editionInfo: '1ª pub. 1959 · 42 edições',
+    language: 'en',
+    detectedLanguages: ['eng'],
+    hasSyntheticDescription: false,
+    rawTopics: ['Philosophy', 'Science', 'Epistemology'],
+  });
+
+  const portugueseEdition = makeRecord({
+    externalId: 'OL-pt-1',
+    sourceId: 'open-library',
+    sourceName: 'Ailton Krenak · Open Library',
+    sourceScope: 'books',
+    type: 'livro',
+    title: 'Ideias para adiar o fim do mundo',
+    description:
+      'Ensaio filosófico e antropológico brasileiro sobre história indígena, ecologia, cultura e crise contemporânea da sociedade.',
+    author: 'Ailton Krenak',
+    publishedAt: '2019',
+    editionInfo: '1ª pub. 2019 · Companhia das Letras',
+    language: 'pt',
+    detectedLanguages: ['por'],
+    hasSyntheticDescription: false,
+    rawTopics: ['Filosofia', 'Cultura', 'Ecologia'],
+  });
+
+  const curated = curateSyncRecords(
+    [foreignSynthetic, foreignFull, portugueseEdition],
+    { referenceDate: REFERENCE_DATE },
+  );
+
+  assert(
+    curated.rejected.some(
+      (r) =>
+        r.recordId === foreignSynthetic.id &&
+        r.reason === 'insufficient_category_metadata',
+    ),
+    'livro estrangeiro sem sinopse real rejeitado',
+  );
+  assert(
+    curated.items.some((i) => i.title === foreignFull.title),
+    'obra estrangeira intelectualmente relevante com metadados completos aceita',
+  );
+  assert(
+    curated.items.some((i) => i.title === portugueseEdition.title),
+    'obra em português aceita',
+  );
+  assertEqual(
+    curated.weeklyBook?.title,
+    portugueseEdition.title,
+    'edição em português priorizada como livro da semana',
+  );
+  assertEqual(
+    curated.weeklyBook?.coverEdition,
+    '1ª pub. 2019 · Companhia das Letras',
+    'metadados reais de edição preservados no weeklyBook',
+  );
+});
+
+test('19. Etapa 2D: Justificativas editoriais explicam tema, contribuição intelectual e limitações sem invenção', () => {
+  const olDocs = normalizeOpenLibraryJson({
+    docs: [
+      {
+        key: '/works/OL777W',
+        title: 'História social da leitura e do pensamento filosófico',
+        author_name: ['Sérgio Buarque'],
+        first_publish_year: 1988,
+        subject: ['História', 'Filosofia', 'Cultura'],
+        language: ['por'],
+        publisher: ['Editora Unesp'],
+        edition_count: 5,
+      },
+    ],
+  }).records;
+
+  assertEqual(olDocs.length, 1, 'normalizador Open Library aceita registro PT');
+  assertEqual(olDocs[0].language, 'pt', 'idioma por normalizado para pt');
+  assertEqual(olDocs[0].hasSyntheticDescription, true, 'marca descrição sintética');
+
+  const curated = curateSyncRecords(olDocs, { referenceDate: REFERENCE_DATE });
+  assertEqual(curated.items.length, 1, 'livro PT catalográfico curado');
+
+  const note = curated.items[0].editorialNote;
+  assert(note.includes('Tema no Atlas:'), 'explica tema');
+  assert(note.includes('Contribuição intelectual:'), 'explica contribuição');
+  assert(note.includes('Limitação registrada nos metadados:'), 'explicita limitação real');
+  assert(note.includes('Classificação automática por regras'), 'transparência de regras');
+  assert(
+    !/inteligência artificial|curadoria humana|imperdível|obra-prima/i.test(note),
+    'não inventa elogios nem autoria humana/IA',
+  );
+});
+
+test('20. Integração de livros Open Library: catalográfico PT, capa cover_i, metadados preservados e não-repetição semanal', () => {
+  const olPayload = {
+    docs: [
+      {
+        key: '/works/OL901W',
+        title: 'Filosofia da ciência e história das ideias',
+        author_name: ['Carlos Henrique'],
+        first_publish_year: 2018,
+        first_sentence:
+          'Ensaio sobre método científico, história da filosofia e formação do pensamento crítico.',
+        subject: ['Philosophy', 'History', 'Science'],
+        language: ['por'],
+        publisher: ['Editora Perspectiva'],
+        edition_count: 4,
+        cover_i: 10521270,
+      },
+      {
+        key: '/works/OL902W',
+        title: 'História e filosofia política no Brasil contemporâneo',
+        author_name: ['Beatriz Monteiro'],
+        first_publish_year: 2020,
+        language: ['por'],
+        publisher: ['Companhia das Letras'],
+        edition_count: 2,
+        cover_i: 20488111,
+      },
+      {
+        key: '/works/OL903W',
+        title: 'Guia rápido de culinária sem tema editorial',
+        author_name: ['Autor Aleatório'],
+        first_publish_year: 2022,
+        language: ['por'],
+        publisher: ['Editora Diversa'],
+      },
+      {
+        key: '/works/OL904W',
+        title: 'Sem autoria conhecida na filosofia',
+        first_publish_year: 1995,
+        first_sentence:
+          'Investigação filosófica detalhada sobre a ética antiga e o pensamento sistemático na antiguidade clássica.',
+        subject: ['Philosophy'],
+        language: ['por'],
+      },
+    ],
+  };
+
+  const normalized = normalizeOpenLibraryJson(olPayload).records;
+  assertEqual(normalized.length, 4, 'todos os 4 registros brutos normalizados para avaliação editorial');
+
+  const week1Iso = '2026-12-09T12:00:00.000Z';
+  const curatedWeek1 = curateSyncRecords(normalized, {
+    referenceDate: new Date(week1Iso),
+  });
+
+  const approvedBooks = curatedWeek1.items.filter((i) => i.type === 'livro');
+  assertEqual(approvedBooks.length, 2, 'ambos os livros PT válidos (com e sem first_sentence) aprovados');
+  assert(
+    !approvedBooks.some((b) => b.title.includes('culinária') || b.title.includes('Sem autoria')),
+    'livros reprovados (fora do escopo ou sem autoria) não aparecem no catálogo',
+  );
+  assert(
+    curatedWeek1.rejected.some(
+      (r) => r.title.includes('Sem autoria') && r.reason === 'insufficient_category_metadata',
+    ),
+    'OL904W sem autor descartado pela avaliação editorial',
+  );
+
+  const catalogBook = approvedBooks.find((b) => b.title.includes('História e filosofia política'))!;
+  assertEqual(catalogBook.author, 'Beatriz Monteiro', 'autoria preservada');
+  assertEqual(catalogBook.publisher, 'Companhia das Letras', 'editora preservada');
+  assertEqual(catalogBook.language, 'pt', 'idioma preservado');
+  assertEqual(
+    catalogBook.editionInfo,
+    '1ª pub. 2020 · 2 edições · Companhia das Letras',
+    'edição preservada',
+  );
+  assertEqual(
+    catalogBook.coverUrl,
+    'https://covers.openlibrary.org/b/id/20488111-M.jpg',
+    'coverUrl extraído de cover_i',
+  );
+  assert(Boolean(curatedWeek1.weeklyBook), 'livro da semana selecionado automaticamente');
+  const firstWeekTitle = curatedWeek1.weeklyBook!.title;
+  assert(Boolean(curatedWeek1.weeklyBook!.coverUrl), 'capa preservada no weeklyBook');
+
+  const mergeWeek1 = mergeCuratedCatalogWithCache(normalized, {
+    existingCache: { version: 1, items: [], weeklyBook: null, updatedAt: '' },
+    referenceDate: new Date(week1Iso),
+    updatedAt: week1Iso,
+  });
+  assertEqual(mergeWeek1.cache.weeklyBook?.title, firstWeekTitle, 'cache semana 1 registra destaque');
+  assertEqual(mergeWeek1.cache.weeklyBookHistory?.length, 1, 'histórico semanal inicial registrado');
+
+  // Semana 2 consecutiva com o mesmo conjunto: não deve repetir o mesmo livro quando há alternativa
+  const week2Iso = '2026-12-16T12:00:00.000Z';
+  const mergeWeek2 = mergeCuratedCatalogWithCache(normalized, {
+    existingCache: mergeWeek1.cache,
+    referenceDate: new Date(week2Iso),
+    updatedAt: week2Iso,
+  });
+  assert(
+    Boolean(mergeWeek2.cache.weeklyBook) && mergeWeek2.cache.weeklyBook!.title !== firstWeekTitle,
+    'em semana consecutiva escolhe alternativa curada sem repetir o livro anterior',
+  );
+  assertEqual(
+    mergeWeek2.cache.weeklyBookHistory?.length,
+    2,
+    'histórico semanal acumula semana 1 e semana 2 sem sobrescrever',
+  );
+
+  // Rodada sem livros válidos: preserva weeklyBook anterior do cache
+  const mergeAfterEmpty = mergeCuratedCatalogWithCache([], {
+    existingCache: mergeWeek1.cache,
+    referenceDate: new Date('2026-12-17T12:00:00.000Z'),
+    updatedAt: '2026-12-17T12:00:00.000Z',
+  });
+  assertEqual(
+    mergeAfterEmpty.cache.weeklyBook?.title,
+    firstWeekTitle,
+    'weeklyBook sincronizado anterior preservado quando nova sincronização não traz livro válido',
+  );
+
+  // Persistência em storage preserva coverUrl, publisher, editionInfo, language e weeklyBookHistory
+  const prevLS = (globalThis as Record<string, unknown>).localStorage;
+  const mem = new Map<string, string>();
+  (globalThis as Record<string, unknown>).localStorage = {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => mem.set(k, v),
+    removeItem: (k: string) => mem.delete(k),
+    clear: () => mem.clear(),
+  };
+  try {
+    saveExploreSyncCache(mergeWeek1.cache);
+    const reloaded = loadExploreSyncCache();
+    const reloadedBook = reloaded.items.find((i) => i.id === catalogBook.id);
+    assertEqual(reloadedBook?.coverUrl, catalogBook.coverUrl, 'coverUrl preservado após recarga');
+    assertEqual(reloadedBook?.publisher, 'Companhia das Letras', 'publisher preservado após recarga');
+    assertEqual(reloadedBook?.language, 'pt', 'language preservado após recarga');
+    assertEqual(reloaded.weeklyBook?.coverEdition, mergeWeek1.cache.weeklyBook?.coverEdition, 'coverEdition preservado após recarga');
+    assertEqual(reloaded.weeklyBookHistory?.length, 1, 'weeklyBookHistory preservado após recarga');
+  } finally {
+    if (prevLS === undefined) {
+      delete (globalThis as Record<string, unknown>).localStorage;
+    } else {
+      (globalThis as Record<string, unknown>).localStorage = prevLS;
+    }
+  }
+});
+
+test('21. Atualizar recomendação escolhe outro livro local sem chamadas externas e sem alterar updatedAt ou catálogo', () => {
+  const olPayload = {
+    docs: [
+      {
+        key: '/works/OL951W',
+        title: 'Filosofia da Atenção e Leituras Clássicas',
+        author_name: ['Carlos Henrique'],
+        first_publish_year: 2019,
+        first_sentence:
+          'Estudo sobre filosofia da atenção, história cultural da leitura e formação intelectual.',
+        subject: ['Philosophy', 'History'],
+        language: ['por'],
+        publisher: ['Editora Perspectiva'],
+        edition_count: 4,
+        cover_i: 3344551,
+      },
+      {
+        key: '/works/OL952W',
+        title: 'História Social da Ciência e Pensamento Crítico',
+        author_name: ['Beatriz Monteiro'],
+        first_publish_year: 2020,
+        first_sentence:
+          'Análise sobre história da ciência, método empírico e cultura intelectual no Brasil.',
+        subject: ['Science', 'History', 'Philosophy'],
+        language: ['por'],
+        publisher: ['Companhia das Letras'],
+        edition_count: 3,
+        cover_i: 3344552,
+      },
+    ],
+  };
+
+  const syncTime = '2026-12-09T10:00:00.000Z';
+  const records = normalizeOpenLibraryJson(olPayload).records;
+  const initialMerge = mergeCuratedCatalogWithCache(records, {
+    existingCache: { version: 1, items: [], weeklyBook: null, updatedAt: '' },
+    referenceDate: new Date(syncTime),
+    updatedAt: syncTime,
+  });
+  const firstPick = initialMerge.cache.weeklyBook!;
+  assert(Boolean(firstPick), 'primeira recomendação selecionada na curadoria');
+
+  // Garante que nenhuma requisição HTTP é disparada durante rotateWeeklyBookRecommendation
+  const prevFetch = globalThis.fetch;
+  let fetchCalled = false;
+  (globalThis as Record<string, unknown>).fetch = () => {
+    fetchCalled = true;
+    throw new Error('fetch não deve ser chamado em Atualizar recomendação');
+  };
+
+  const prevLS = (globalThis as Record<string, unknown>).localStorage;
+  const mem = new Map<string, string>();
+  (globalThis as Record<string, unknown>).localStorage = {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => mem.set(k, v),
+    removeItem: (k: string) => mem.delete(k),
+    clear: () => mem.clear(),
+  };
+
+  try {
+    saveExploreSyncCache(initialMerge.cache);
+    const rotated = rotateWeeklyBookRecommendation(initialMerge.cache, {
+      now: Date.parse('2026-12-09T12:45:00.000Z'),
+      persist: true,
+    });
+
+    assertEqual(fetchCalled, false, 'rotação local não realiza chamadas externas');
+    assertEqual(rotated.status, 'updated', 'rotação bem-sucedida com alternativa no catálogo');
+    assertEqual(rotated.changed, true, 'alterou recomendação');
+    assert(
+      rotated.weeklyBook !== null && rotated.weeklyBook.id !== firstPick.id,
+      'escolheu outro livro do catálogo em vez de repetir o atual',
+    );
+    assertEqual(
+      rotated.cache.updatedAt,
+      syncTime,
+      'updatedAt da última sincronização geral preservado intacto',
+    );
+    assertEqual(
+      rotated.cache.items.length,
+      initialMerge.cache.items.length,
+      'catálogo sincronizado não sofreu alterações nem duplicações',
+    );
+
+    const reloaded = loadExploreSyncCache();
+    assertEqual(reloaded.weeklyBook?.id, rotated.weeklyBook?.id, 'nova recomendação persistida');
+    assertEqual(reloaded.updatedAt, syncTime, 'updatedAt preservado após recarga');
+
+    // Cenário sem alternativas disponíveis (apenas 1 livro no catálogo)
+    const singleBookCache: ExploreSyncedCache = {
+      version: 1,
+      items: [initialMerge.cache.items[0]],
+      weeklyBook: firstPick,
+      weeklyBookHistory: initialMerge.cache.weeklyBookHistory,
+      updatedAt: syncTime,
+    };
+    const noAlt = rotateWeeklyBookRecommendation(singleBookCache, {
+      persist: false,
+    });
+    assertEqual(noAlt.status, 'no_alternatives', 'informa ausência de alternativas quando só há 1 livro');
+    assertEqual(noAlt.changed, false, 'não altera destaque atual sem alternativas');
+    assertEqual(noAlt.weeklyBook?.id, firstPick.id, 'destaque atual mantido');
+    assertEqual(noAlt.cache.updatedAt, syncTime, 'updatedAt mantido sem alternativas');
+  } finally {
+    globalThis.fetch = prevFetch;
+    if (prevLS === undefined) {
+      delete (globalThis as Record<string, unknown>).localStorage;
+    } else {
+      (globalThis as Record<string, unknown>).localStorage = prevLS;
+    }
+  }
+});
+
+test('22. Etapa 2E-1: Fusão semântica respeita limites (-18..+15), preserva baseline e critérios objetivos', () => {
+  const rec = makeRecord({
+    externalId: 'sem-fusion-1',
+    sourceId: 'aeon-essays',
+    sourceName: 'Aeon',
+    sourceScope: 'essays',
+    type: 'artigo',
+    title: 'Memory, attention and moral philosophy in public life',
+    description:
+      'Philosophical essay analyzing how historical memory, argument and empirical psychology shape civic reasoning.',
+    author: 'Elena Costa',
+    rawTopics: ['philosophy', 'ethics'],
+  });
+
+  const baselineRun = curateSyncRecords([rec], { referenceDate: REFERENCE_DATE });
+  assertEqual(baselineRun.items.length, 1, 'item base aprovado');
+  assertEqual(baselineRun.curationMethod, 'rules', 'sem adaptador usa modo rules');
+  const baselineScore = baselineRun.candidates[0].scoreBreakdown;
+
+  const boostAdapter: SemanticEvaluationAdapter = {
+    name: 'mock-boost',
+    evaluate: () => [
+      {
+        id: rec.id,
+        themeIds: ['filosofia-pensamento', 'psicologia-comportamento'],
+        semanticContextScore: 10,
+        depthQualityScore: 10,
+        superficialityFlag: 'none',
+        editorialSummary:
+          'Ensaio sobre atenção, memória histórica e razão moral na vida pública.',
+      },
+    ],
+  };
+
+  const boostedRun = curateSyncRecords([rec], {
+    referenceDate: REFERENCE_DATE,
+    semanticAdapter: boostAdapter,
+  });
+  assertEqual(boostedRun.curationMethod, 'rules+semantic', 'modo híbrido ativo');
+  const fused = boostedRun.candidates[0].scoreBreakdown;
+  assertEqual(fused.baselineTotal, baselineScore.total, 'baselineTotal preservado');
+  assertEqual(fused.sourceReliability, baselineScore.sourceReliability, 'credibilidade da fonte intacta');
+  assertEqual(fused.recency, baselineScore.recency, 'recência intacta');
+  assertEqual(fused.metadataRichness, baselineScore.metadataRichness, 'metadados intactos');
+  assert(
+    fused.semanticAdjustment !== undefined &&
+      fused.semanticAdjustment >= SEMANTIC_MIN_ADJUSTMENT &&
+      fused.semanticAdjustment <= SEMANTIC_MAX_ADJUSTMENT,
+    'ajuste semântico dentro de -18..+15',
+  );
+  assertEqual(
+    fused.total,
+    Math.min(100, baselineScore.total + (fused.semanticAdjustment ?? 0)),
+    'pontuação final reflete soma limitada ao teto 100',
+  );
+  assertEqual(
+    boostedRun.items[0].syncMeta?.curationMethod,
+    'rules+semantic',
+    'proveniência registrada em syncMeta',
+  );
+  assertEqual(
+    boostedRun.items[0].syncMeta?.baselineScore,
+    baselineScore.total,
+    'baselineScore salvo em syncMeta',
+  );
+
+  // Teste direto de teto inferior e superior em computeSemanticScoreAdjustment
+  const maxAdj = computeSemanticScoreAdjustment({
+    id: rec.id,
+    themeIds: ['filosofia-pensamento'],
+    semanticContextScore: 10,
+    depthQualityScore: 10,
+    superficialityFlag: 'none',
+    editorialSummary: 'Síntese semântica válida e objetiva para teste de limite.',
+  });
+  const minAdj = computeSemanticScoreAdjustment({
+    id: rec.id,
+    themeIds: ['filosofia-pensamento'],
+    semanticContextScore: 0,
+    depthQualityScore: 0,
+    superficialityFlag: 'clickbait',
+    editorialSummary: 'Síntese semântica válida para teste de penalidade máxima.',
+  });
+  assertEqual(maxAdj, SEMANTIC_MAX_ADJUSTMENT, 'limite máximo +15 respeitado');
+  assertEqual(minAdj, SEMANTIC_MIN_ADJUSTMENT, 'limite mínimo -18 respeitado');
+});
+
+test('23. Etapa 2E-1: Validação rejeita intervalos inválidos, temas inexistentes e payloads malformados com fallback para rules', () => {
+  const validRec = makeRecord({
+    externalId: 'sem-val-1',
+    sourceId: 'quanta-magazine',
+    sourceName: 'Quanta Magazine',
+    sourceScope: 'essays',
+    type: 'artigo',
+    title: 'Mathematical structures behind biological computation',
+    description:
+      'Science essay explaining mathematical theory, laboratory experiments and algorithmic evidence in biology.',
+    author: 'Clara Nunes',
+    rawTopics: ['mathematics', 'biology'],
+  });
+
+  // 1) Intervalos numéricos inválidos
+  assert(!validateSemanticItemAssessment({
+    id: validRec.id,
+    themeIds: ['ciencia-tecnologia'],
+    semanticContextScore: 11,
+    depthQualityScore: 8,
+    superficialityFlag: 'none',
+    editorialSummary: 'Resumo válido suficientemente longo.',
+  }).ok, 'semanticContextScore > 10 rejeitado');
+  assert(!validateSemanticItemAssessment({
+    id: validRec.id,
+    themeIds: ['ciencia-tecnologia'],
+    semanticContextScore: 8,
+    depthQualityScore: -1,
+    superficialityFlag: 'none',
+    editorialSummary: 'Resumo válido suficientemente longo.',
+  }).ok, 'depthQualityScore < 0 rejeitado');
+  assert(!validateSemanticItemAssessment({
+    id: validRec.id,
+    themeIds: ['ciencia-tecnologia'],
+    semanticContextScore: Number.NaN,
+    depthQualityScore: 7,
+    superficialityFlag: 'none',
+    editorialSummary: 'Resumo válido suficientemente longo.',
+  }).ok, 'NaN rejeitado');
+
+  // 2) Temas inexistentes ou quantidade inválida
+  assert(!validateSemanticItemAssessment({
+    id: validRec.id,
+    themeIds: ['esportes-lazer'],
+    semanticContextScore: 8,
+    depthQualityScore: 8,
+    superficialityFlag: 'none',
+    editorialSummary: 'Resumo válido suficientemente longo.',
+  }).ok, 'tema inexistente rejeitado');
+  assert(!validateSemanticItemAssessment({
+    id: validRec.id,
+    themeIds: [],
+    semanticContextScore: 8,
+    depthQualityScore: 8,
+    superficialityFlag: 'none',
+    editorialSummary: 'Resumo válido suficientemente longo.',
+  }).ok, 'lista vazia de temas rejeitada');
+  assert(!validateSemanticItemAssessment({
+    id: validRec.id,
+    themeIds: [
+      'ciencia-tecnologia',
+      'filosofia-pensamento',
+      'historia-cultura',
+      'arte-literatura',
+    ],
+    semanticContextScore: 8,
+    depthQualityScore: 8,
+    superficialityFlag: 'none',
+    editorialSummary: 'Resumo válido suficientemente longo.',
+  }).ok, 'mais de 3 temas rejeitado');
+
+  // 3) Malformados (string JSON inválida, hype proibido, flag desconhecido)
+  assert(!validateSemanticItemAssessment('{"broken": true').ok, 'string não estruturada rejeitada');
+  assert(!validateSemanticItemAssessment({
+    id: validRec.id,
+    themeIds: ['ciencia-tecnologia'],
+    semanticContextScore: 8,
+    depthQualityScore: 8,
+    superficialityFlag: 'sensational',
+    editorialSummary: 'Resumo válido suficientemente longo.',
+  }).ok, 'superficialityFlag inválido rejeitado');
+  assert(!validateSemanticItemAssessment({
+    id: validRec.id,
+    themeIds: ['ciencia-tecnologia'],
+    semanticContextScore: 8,
+    depthQualityScore: 8,
+    superficialityFlag: 'none',
+    editorialSummary: 'Leitura imperdível e obra-prima escolhida por curadoria humana.',
+  }).ok, 'elogio inventado ou falsa curadoria humana rejeitado');
+
+  // 4) Pipeline aciona fallback sem perder o item quando adaptador retorna lixo
+  const malformedAdapter: SemanticEvaluationAdapter = {
+    evaluate: () => [
+      null,
+      'invalid-json',
+      {
+        id: validRec.id,
+        themeIds: ['tema-que-nao-existe'],
+        semanticContextScore: 99,
+        depthQualityScore: 7,
+        superficialityFlag: 'none',
+        editorialSummary: 'curto',
+      },
+    ],
+  };
+
+  const res = curateSyncRecords([validRec], {
+    referenceDate: REFERENCE_DATE,
+    semanticAdapter: malformedAdapter,
+  });
+
+  assertEqual(res.items.length, 1, 'fallback mantém item aprovado por regras');
+  assertEqual(res.curationMethod, 'rules', 'método volta para rules após avaliações inválidas');
+  assertEqual(res.items[0].syncMeta?.curationMethod, 'rules', 'syncMeta registra rules no fallback');
+  assert(
+    res.items[0].editorialNote.includes('Classificação automática por regras'),
+    'justificativa determinística usada no fallback',
+  );
+  assertEqual(res.semanticStats?.invalidCount, 3, 'contabiliza 3 avaliações inválidas');
+  assertEqual(res.semanticStats?.fallbackCount, 1, 'contabiliza 1 fallback');
+});
+
+test('24. Etapa 2E-1: Exceções do adaptador (sync e async) não interrompem a curadoria', async () => {
+  const rec = makeRecord({
+    externalId: 'sem-exc-1',
+    sourceId: 'aeon-essays',
+    sourceName: 'Aeon',
+    sourceScope: 'essays',
+    type: 'artigo',
+    title: 'Epistemology of attention and slow reading',
+    description:
+      'Essay exploring philosophy, cognitive habits and historical methods of scholarly note taking.',
+    author: 'Carlos Vieira',
+    rawTopics: ['philosophy', 'attention'],
+  });
+
+  const throwingSyncAdapter: SemanticEvaluationAdapter = {
+    evaluate: () => {
+      throw new Error('Falha simulada no adaptador síncrono');
+    },
+  };
+
+  const syncRes = curateSyncRecords([rec], {
+    referenceDate: REFERENCE_DATE,
+    semanticAdapter: throwingSyncAdapter,
+  });
+  assertEqual(syncRes.items.length, 1, 'curadoria sync sobrevive a exceção');
+  assertEqual(syncRes.curationMethod, 'rules', 'fallback para rules após exceção sync');
+  assert(Boolean(syncRes.semanticStats?.error), 'erro registrado em semanticStats');
+
+  const throwingAsyncAdapter: SemanticEvaluationAdapter = {
+    evaluate: async () => {
+      throw new Error('Timeout simulado no adaptador assíncrono');
+    },
+  };
+
+  const asyncRes = await curateSyncRecordsWithSemantics([rec], {
+    referenceDate: REFERENCE_DATE,
+    semanticAdapter: throwingAsyncAdapter,
+  });
+  assertEqual(asyncRes.items.length, 1, 'curadoria async sobrevive a rejeição');
+  assertEqual(asyncRes.curationMethod, 'rules', 'fallback para rules após erro async');
+  assert(
+    asyncRes.semanticStats?.error?.includes('Timeout simulado'),
+    'erro async registrado em semanticStats',
+  );
+
+  // Adaptador async bem-sucedido via curateSyncRecordsWithSemantics
+  const okAsyncAdapter: SemanticEvaluationAdapter = {
+    evaluate: async (inputs) =>
+      inputs.map((c) => ({
+        id: c.record.id,
+        themeIds: ['filosofia-pensamento', 'psicologia-comportamento'],
+        semanticContextScore: 9,
+        depthQualityScore: 8,
+        superficialityFlag: 'none',
+        editorialSummary:
+          'Investiga relações entre atenção cognitiva, leitura pausada e prática filosófica.',
+      })),
+  };
+  const okAsyncRes = await curateSyncRecordsWithSemantics([rec], {
+    referenceDate: REFERENCE_DATE,
+    semanticAdapter: okAsyncAdapter,
+  });
+  assertEqual(okAsyncRes.curationMethod, 'rules+semantic', 'async aplica camada semântica');
+  assert(
+    okAsyncRes.items[0].editorialNote.includes('Leitura editorial:'),
+    'justificativa híbrida aplicada',
+  );
+});
+
+test('25. Etapa 2E-1: Conteúdos superficiais (promotional, clickbait, hollow) recebem penalização ou rejeição e filtros objetivos nunca são anulados', () => {
+  // A) Clickbait / hollow em fonte aberta ou pontuação moderada -> rejeitado
+  const openPost = makeRecord({
+    externalId: 'sem-sup-open',
+    sourceId: 'dev-to',
+    sourceName: 'DEV Community',
+    sourceScope: 'essays',
+    type: 'artigo',
+    title: 'How artificial intelligence algorithms shape modern software',
+    description:
+      'Essay discussing software architecture, algorithms and modern empirical workflows in engineering teams.',
+    author: 'Dev Writer',
+    rawTopics: ['ai', 'software'],
+  });
+
+  // B) Texto de fonte curada com alta pontuação determinística marcado como promotional -> sofre penalidade severa sem bônus
+  const strongCuratedPromo = makeRecord({
+    externalId: 'sem-sup-strong',
+    sourceId: 'aeon-essays',
+    sourceName: 'Aeon',
+    sourceScope: 'essays',
+    type: 'artigo',
+    title: 'Philosophy of science, historical evidence and research institutions',
+    description:
+      'Detailed essay analyzing scientific theory, empirical methodology, historical archives and epistemic debates across centuries.',
+    author: 'Dra. Beatriz Luz',
+    rawTopics: ['philosophy', 'science', 'history'],
+  });
+
+  // C) Registros reprovados em filtros objetivos obrigatórios: IA máxima NÃO pode resgatá-los
+  const bookNoAuthor = makeRecord({
+    externalId: 'sem-obj-book',
+    sourceId: 'open-library',
+    sourceName: 'Open Library',
+    sourceScope: 'books',
+    type: 'livro',
+    title: 'Filosofia da ciência contemporânea',
+    description:
+      'Estudo filosófico sobre método científico, epistemologia e história do pensamento.',
+    publishedAt: '2020',
+    rawTopics: ['philosophy', 'science'],
+  });
+  const undatedNews = makeRecord({
+    externalId: 'sem-obj-news',
+    sourceId: 'dw-brasil',
+    sourceName: 'DW Brasil',
+    sourceScope: 'broad_news',
+    type: 'noticia',
+    title: 'Cúpula diplomática debate acordo econômico internacional',
+    description:
+      'Reportagem sobre tratado multilateral, comércio global e segurança alimentar.',
+    rawTopics: ['mundo', 'diplomacia'],
+  });
+  undatedNews.publishedAt = undefined;
+
+  const adapter: SemanticEvaluationAdapter = {
+    evaluate: (inputs) =>
+      inputs.map((c) => {
+        if (c.record.id === openPost.id) {
+          return {
+            id: c.record.id,
+            themeIds: ['ciencia-tecnologia'],
+            semanticContextScore: 3,
+            depthQualityScore: 2,
+            superficialityFlag: 'clickbait',
+            editorialSummary: 'Texto superficial com apelo artificial sem análise real.',
+          };
+        }
+        return {
+          id: c.record.id,
+          themeIds: ['filosofia-pensamento', 'ciencia-tecnologia'],
+          semanticContextScore: 9,
+          depthQualityScore: 8,
+          superficialityFlag: 'promotional',
+          editorialSummary: 'Apresenta visão geral com forte viés promocional institucional.',
+        };
+      }),
+  };
+
+  // Também testamos injeção direta de avaliações máximas para registros reprovados objetivamente
+  const curated = curateSyncRecords(
+    [openPost, strongCuratedPromo, bookNoAuthor, undatedNews],
+    {
+      referenceDate: REFERENCE_DATE,
+      semanticAdapter: adapter,
+    },
+  );
+
+  assert(
+    !curated.items.some((i) => i.title === openPost.title),
+    'post superficial clickbait em fonte aberta rejeitado',
+  );
+  assert(
+    curated.rejected.some(
+      (r) => r.recordId === openPost.id && r.reason === 'low_intellectual_depth',
+    ),
+    'rejeição de clickbait registrada como low_intellectual_depth',
+  );
+  assert(
+    !curated.items.some((i) => i.title === bookNoAuthor.title) &&
+      !curated.items.some((i) => i.title === undatedNews.title),
+    'filtros obrigatórios (livro sem autoria, notícia sem data) permanecem invioláveis',
+  );
+
+  const promoKept = curated.candidates.find(
+    (c) => c.record.id === strongCuratedPromo.id,
+  );
+  assert(Boolean(promoKept), 'item de fonte sólida acima do corte ainda pode permanecer com penalidade');
+  assert(
+    (promoKept!.scoreBreakdown.semanticAdjustment ?? 0) <= -10,
+    'item promocional sofre penalidade negativa forte mesmo com contexto alto',
+  );
+
+  // Teste direto de fuseSemanticScoreBreakdown para hollow
+  const baseHollow = scoreCuratedCandidate(
+    openPost,
+    classifyRecordThemes(openPost).matches,
+    REFERENCE_DATE,
+  );
+  const hollowAssessment: SemanticItemAssessment = {
+    id: openPost.id,
+    themeIds: ['ciencia-tecnologia'],
+    semanticContextScore: 6,
+    depthQualityScore: 2,
+    superficialityFlag: 'hollow',
+    editorialSummary: 'Resumo genérico sem desenvolvimento argumentativo.',
+  };
+  const hollowFusion = fuseSemanticScoreBreakdown(
+    openPost,
+    baseHollow,
+    hollowAssessment,
+  );
+  assert(hollowFusion.rejectedBySuperficiality, 'hollow com baixa profundidade rejeitado');
+  assert(hollowFusion.breakdown.total < baseHollow.total, 'total reduzido pela penalidade');
+});
+
+test('26. Etapa 2E-1: Justificativa híbrida e compatibilidade retroativa com atlas.explore.cache.v1 e atlas.explore.v1', () => {
+  const olBook = normalizeOpenLibraryJson({
+    docs: [
+      {
+        key: '/works/OL888W',
+        title: 'Ética, memória e cultura política no Brasil',
+        author_name: ['Marina Vasconcelos'],
+        first_publish_year: 2017,
+        subject: ['Ética', 'História', 'Política'],
+        language: ['por'],
+        publisher: ['Editora Unesp'],
+        edition_count: 3,
+      },
+    ],
+  }).records[0];
+
+  const themes = classifyRecordThemes(olBook).matches;
+  const baseline = scoreCuratedCandidate(olBook, themes, REFERENCE_DATE);
+
+  // Fallback para buildTransparentEditorialNote quando não há avaliação semântica
+  const fallbackNote = buildHybridEditorialNote(olBook, themes, baseline);
+  assertEqual(
+    fallbackNote,
+    buildTransparentEditorialNote(olBook, themes, baseline),
+    'sem avaliação semântica retorna buildTransparentEditorialNote exato',
+  );
+
+  // Composição híbrida preserva limitações explícitas do registro catalográfico
+  const validSemantic: SemanticItemAssessment = {
+    id: olBook.id,
+    themeIds: ['filosofia-pensamento', 'sociedade-politica'],
+    semanticContextScore: 8,
+    depthQualityScore: 7,
+    superficialityFlag: 'none',
+    editorialSummary:
+      'Obra em português catalogada nos eixos de ética, história e cultura política.',
+  };
+  const fused = fuseSemanticScoreBreakdown(olBook, baseline, validSemantic);
+  const hybridNote = buildHybridEditorialNote(
+    olBook,
+    themes,
+    fused.breakdown,
+    validSemantic,
+  );
+  assert(hybridNote.includes('Leitura editorial:'), 'inclui leitura semântica');
+  assert(hybridNote.includes('Contribuição intelectual:'), 'inclui contribuição intelectual');
+  assert(hybridNote.includes('Limitação registrada nos metadados:'), 'preserva limitação real de livro sem sinopse');
+  assert(hybridNote.includes('Seleção híbrida (regras + análise semântica'), 'explicita proveniência híbrida');
+  assert(
+    !/imperd[ií]vel|obra-prima|curadoria humana/i.test(hybridNote),
+    'não inventa elogios nem alega curadoria humana',
+  );
+
+  // Compatibilidade retroativa de dados antigos no localStorage (sem curationMethod)
+  const mem = new Map<string, string>();
+  const prevLS = (globalThis as Record<string, unknown>).localStorage;
+  (globalThis as Record<string, unknown>).localStorage = {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      mem.set(k, v);
+    },
+    removeItem: (k: string) => {
+      mem.delete(k);
+    },
+    clear: () => mem.clear(),
+  };
+
+  try {
+    mem.set(
+      'atlas.explore.cache.v1',
+      JSON.stringify({
+        version: 1,
+        updatedAt: '2026-11-01T10:00:00.000Z',
+        items: [
+          {
+            id: 'sync:aeon-essays:legacy-1',
+            type: 'artigo',
+            themeIds: ['filosofia-pensamento'],
+            title: 'Ensaio Legado Sem Campo Novo',
+            description: 'Registro antigo salvo antes da Etapa 2E-1.',
+            editorialNote: 'Nota antiga por regras.',
+            source: 'Aeon',
+            url: 'https://aeon.co/essays/legacy-1',
+            createdAt: '2026-11-01T10:00:00.000Z',
+            status: 'real',
+            origin: 'synced',
+            syncMeta: {
+              provider: 'aeon-essays',
+              externalId: 'legacy-1',
+              canonicalUrl: 'https://aeon.co/essays/legacy-1',
+              dedupeKey: 'aeon-essays:legacy-1',
+              relevanceScore: 81,
+              lastSyncedAt: '2026-11-01T10:00:00.000Z',
+              availability: 'active',
+            },
+          },
+        ],
+        weeklyBook: null,
+      }),
+    );
+
+    const loadedLegacy = loadExploreSyncCache();
+    assertEqual(loadedLegacy.items.length, 1, 'item legado carregado com sucesso');
+    assertEqual(loadedLegacy.items[0].syncMeta?.relevanceScore, 81, 'score legado preservado');
+    assertEqual(
+      loadedLegacy.items[0].syncMeta?.curationMethod,
+      undefined,
+      'campo novo opcional permanece ausente sem quebrar dados antigos',
+    );
+
+    // Salva novo item com proveniência rules+semantic e confirma persistência
+    saveExploreSyncCache({
+      ...loadedLegacy,
+      items: [
+        ...loadedLegacy.items,
+        {
+          id: 'sync:aeon-essays:new-2e',
+          type: 'artigo',
+          themeIds: ['filosofia-pensamento'],
+          title: 'Ensaio Híbrido 2E-1',
+          description: 'Registro com metadados semânticos opcionais.',
+          editorialNote: 'Nota híbrida.',
+          source: 'Aeon',
+          url: 'https://aeon.co/essays/new-2e',
+          createdAt: '2026-12-09T10:00:00.000Z',
+          status: 'real',
+          origin: 'synced',
+          syncMeta: {
+            provider: 'aeon-essays',
+            externalId: 'new-2e',
+            canonicalUrl: 'https://aeon.co/essays/new-2e',
+            dedupeKey: 'aeon-essays:new-2e',
+            relevanceScore: 88,
+            lastSyncedAt: '2026-12-09T10:00:00.000Z',
+            availability: 'active',
+            curationMethod: 'rules+semantic',
+            baselineScore: 76,
+            semanticAdjustment: 12,
+          },
+        },
+      ],
+    });
+    const reloadedMixed = loadExploreSyncCache();
+    assertEqual(reloadedMixed.items.length, 2, 'legado e novo coexistem no cache');
+    assertEqual(
+      reloadedMixed.items[1].syncMeta?.curationMethod,
+      'rules+semantic',
+      'curationMethod preservado após reload',
+    );
+    assertEqual(
+      reloadedMixed.items[1].syncMeta?.baselineScore,
+      76,
+      'baselineScore preservado após reload',
+    );
+    assertEqual(
+      reloadedMixed.items[1].syncMeta?.semanticAdjustment,
+      12,
+      'semanticAdjustment preservado após reload',
+    );
+  } finally {
+    if (prevLS === undefined) {
+      delete (globalThis as Record<string, unknown>).localStorage;
+    } else {
+      (globalThis as Record<string, unknown>).localStorage = prevLS;
+    }
+  }
+});
+
+async function main() {
+  let passed = 0;
+  for (const t of tests) {
+    await t.fn();
+    passed += 1;
+    console.log(`PASS: ${t.name}`);
+  }
+  console.log(`ALL_STAGE2B_TESTS_PASSED (${passed}/${tests.length})`);
 }
-console.log(`ALL_STAGE2B_TESTS_PASSED (${passed}/${tests.length})`);
+
+await main();

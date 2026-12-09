@@ -20,6 +20,8 @@ export type ExploreContentOrigin = 'manual' | 'synced' | 'demo';
 
 export type ExploreItemAvailability = 'active' | 'unavailable_upstream';
 
+export type ExploreCurationMethod = 'rules' | 'rules+semantic';
+
 export interface ExploreSyncMeta {
   provider: string;
   externalId: string;
@@ -28,6 +30,9 @@ export interface ExploreSyncMeta {
   relevanceScore?: number;
   lastSyncedAt: string;
   availability: ExploreItemAvailability;
+  curationMethod?: ExploreCurationMethod;
+  baselineScore?: number;
+  semanticAdjustment?: number;
 }
 
 export type ExploreThemeId =
@@ -65,6 +70,11 @@ export interface ExploreItem {
   status: ExploreContentStatus;
   origin?: ExploreContentOrigin;
   syncMeta?: ExploreSyncMeta;
+  author?: string;
+  publisher?: string;
+  editionInfo?: string;
+  language?: 'pt' | 'en' | 'multi';
+  coverUrl?: string;
 }
 
 export interface ExploreItemSnapshot {
@@ -81,6 +91,11 @@ export interface ExploreItemSnapshot {
   status: ExploreContentStatus;
   origin: ExploreContentOrigin;
   syncMeta?: ExploreSyncMeta;
+  author?: string;
+  publisher?: string;
+  editionInfo?: string;
+  language?: 'pt' | 'en' | 'multi';
+  coverUrl?: string;
   snapshotAt: string;
 }
 
@@ -98,8 +113,18 @@ export interface WeeklyBookEntry {
   status: ExploreContentStatus;
   origin?: ExploreContentOrigin;
   syncMeta?: ExploreSyncMeta;
+  publisher?: string;
+  language?: 'pt' | 'en' | 'multi';
+  coverUrl?: string;
   coverKicker?: string;
   coverEdition?: string;
+}
+
+export interface WeeklyBookSyncHistoryEntry {
+  id: string;
+  title: string;
+  weekKey: string;
+  selectedAt: string;
 }
 
 export interface ExploreFolder {
@@ -122,6 +147,7 @@ export interface ExploreStore {
   folders: ExploreFolder[];
   savedEntries: ExploreSavedEntry[];
   weeklyBooks: WeeklyBookEntry[];
+  weeklyBookMode?: 'auto' | 'manual';
   preservedSnapshots?: Record<string, ExploreItemSnapshot>;
 }
 
@@ -129,5 +155,6 @@ export interface ExploreSyncedCache {
   version: 1;
   items: ExploreItem[];
   weeklyBook?: WeeklyBookEntry | null;
+  weeklyBookHistory?: WeeklyBookSyncHistoryEntry[];
   updatedAt: string;
 }

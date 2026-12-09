@@ -11,6 +11,7 @@ export const EXPLORE_SYNC_SOURCES: ReadonlyArray<ExploreSourceDefinition> = [
     name: 'DW Brasil',
     category: 'noticia',
     scope: 'broad_news',
+    editorialNature: 'established_journalism',
     format: 'rss',
     language: 'pt',
     description: 'Cobertura jornalística internacional e nacional em português via feed RSS público.',
@@ -21,6 +22,7 @@ export const EXPLORE_SYNC_SOURCES: ReadonlyArray<ExploreSourceDefinition> = [
     name: 'Agência Brasil',
     category: 'noticia',
     scope: 'broad_news',
+    editorialNature: 'established_journalism',
     format: 'rss',
     language: 'pt',
     description: 'Notícias públicas brasileiras via feed RSS aberto da EBC.',
@@ -32,6 +34,7 @@ export const EXPLORE_SYNC_SOURCES: ReadonlyArray<ExploreSourceDefinition> = [
     name: 'Spaceflight News API',
     category: 'noticia',
     scope: 'specialized_news',
+    editorialNature: 'specialized_journalism',
     format: 'json',
     language: 'en',
     description:
@@ -48,6 +51,7 @@ export const EXPLORE_SYNC_SOURCES: ReadonlyArray<ExploreSourceDefinition> = [
     name: 'Aeon',
     category: 'artigo',
     scope: 'essays',
+    editorialNature: 'curated_editorial',
     format: 'rss',
     language: 'en',
     description: 'Ensaios de filosofia, psicologia, cultura e humanidades via RSS.',
@@ -58,6 +62,7 @@ export const EXPLORE_SYNC_SOURCES: ReadonlyArray<ExploreSourceDefinition> = [
     name: 'Quanta Magazine',
     category: 'artigo',
     scope: 'essays',
+    editorialNature: 'curated_editorial',
     format: 'rss',
     language: 'en',
     description: 'Artigos aprofundados de ciência, matemática e computação via RSS.',
@@ -68,6 +73,7 @@ export const EXPLORE_SYNC_SOURCES: ReadonlyArray<ExploreSourceDefinition> = [
     name: 'DEV Community',
     category: 'artigo',
     scope: 'essays',
+    editorialNature: 'open_publishing',
     format: 'json',
     language: 'multi',
     description: 'Artigos técnicos e ensaios de engenharia de software via API pública Forem.',
@@ -81,6 +87,7 @@ export const EXPLORE_SYNC_SOURCES: ReadonlyArray<ExploreSourceDefinition> = [
     name: 'Crossref',
     category: 'artigo',
     scope: 'academic',
+    editorialNature: 'peer_academic',
     format: 'json',
     language: 'multi',
     description: 'Artigos científicos e acadêmicos com resumo via API aberta Crossref.',
@@ -92,6 +99,7 @@ export const EXPLORE_SYNC_SOURCES: ReadonlyArray<ExploreSourceDefinition> = [
     name: 'Wikipédia (PT)',
     category: 'artigo',
     scope: 'encyclopedic',
+    editorialNature: 'encyclopedic_reference',
     format: 'json',
     language: 'pt',
     description:
@@ -104,6 +112,7 @@ export const EXPLORE_SYNC_SOURCES: ReadonlyArray<ExploreSourceDefinition> = [
     name: 'Apple Podcasts',
     category: 'podcast',
     scope: 'podcasts',
+    editorialNature: 'podcast_directory',
     format: 'json',
     language: 'multi',
     description: 'Episódios de podcasts indexados pela API pública de busca da Apple.',
@@ -115,6 +124,7 @@ export const EXPLORE_SYNC_SOURCES: ReadonlyArray<ExploreSourceDefinition> = [
     name: 'Internet Archive',
     category: 'video',
     scope: 'documentaries',
+    editorialNature: 'open_media_archive',
     format: 'json',
     language: 'multi',
     description: 'Documentários e registros audiovisuais abertos no acervo do Internet Archive.',
@@ -130,6 +140,7 @@ export const EXPLORE_SYNC_SOURCES: ReadonlyArray<ExploreSourceDefinition> = [
     name: 'Wikimedia Commons',
     category: 'video',
     scope: 'documentaries',
+    editorialNature: 'open_media_archive',
     format: 'json',
     language: 'multi',
     description: 'Documentários e arquivos de vídeo em domínio público ou licença aberta.',
@@ -141,11 +152,18 @@ export const EXPLORE_SYNC_SOURCES: ReadonlyArray<ExploreSourceDefinition> = [
     name: 'Open Library',
     category: 'livro',
     scope: 'books',
+    editorialNature: 'bibliographic_catalog',
     format: 'json',
     language: 'multi',
     description: 'Catálogo bibliográfico aberto via Open Library Search API.',
-    buildRequestUrl: (query) =>
-      `https://openlibrary.org/search.json?q=${encodeQuery(query, 'subject:philosophy OR subject:psychology OR subject:history')}&limit=12&fields=key,title,author_name,first_publish_year,first_sentence,subject`,
+    buildRequestUrl: (query) => {
+      const fields =
+        'key,title,author_name,first_publish_year,first_sentence,subject,language,publisher,edition_count,cover_i';
+      if (query?.trim()) {
+        return `https://openlibrary.org/search.json?q=${encodeQuery(query, 'filosofia historia')}&limit=12&fields=${fields}`;
+      }
+      return `https://openlibrary.org/search.json?q=filosofia+historia&language=por&limit=12&fields=${fields}`;
+    },
   },
 ];
 

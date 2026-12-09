@@ -48,6 +48,19 @@ function buildValidRecord(
     author: partial.author
       ? stripHtmlAndNormalizeText(partial.author, 120) || undefined
       : undefined,
+    publisher: partial.publisher
+      ? stripHtmlAndNormalizeText(partial.publisher, 120) || undefined
+      : undefined,
+    editionInfo: partial.editionInfo
+      ? stripHtmlAndNormalizeText(partial.editionInfo, 100) || undefined
+      : undefined,
+    detectedLanguages: partial.detectedLanguages?.length
+      ? [...new Set(partial.detectedLanguages.map((l) => l.trim().toLowerCase()).filter(Boolean))]
+      : undefined,
+    hasSyntheticDescription: partial.hasSyntheticDescription || undefined,
+    coverUrl: partial.coverUrl
+      ? safeExploreUrl(partial.coverUrl) || undefined
+      : undefined,
     url,
     canonicalUrl,
     publishedAt: partial.publishedAt,
@@ -321,6 +334,7 @@ export function normalizeCrossrefJson(
       title,
       description: abstract,
       author: authors || undefined,
+      publisher: journal !== source.name ? journal : undefined,
       rawUrl: url,
       publishedAt,
       language: source.language,
@@ -431,6 +445,7 @@ export function normalizeApplePodcastsJson(
       title: trackName,
       description: rawDesc,
       author: collectionName || undefined,
+      publisher: collectionName || undefined,
       rawUrl: url,
       publishedAt: normalizePublishedDate(
         typeof o.releaseDate === 'string' ? o.releaseDate : undefined,
@@ -622,15 +637,59 @@ export function normalizeOpenLibraryJson(
       typeof o.first_publish_year === 'number'
         ? String(o.first_publish_year)
         : undefined;
+    const languages = Array.isArray(o.language)
+      ? o.language.filter((l): l is string => typeof l === 'string')
+      : [];
+    const publishers = Array.isArray(o.publisher)
+      ? o.publisher.filter((p): p is string => typeof p === 'string').slice(0, 2)
+      : typeof o.publisher === 'string' && o.publisher.trim()
+        ? [o.publisher.trim()]
+        : [];
+    const editionCount =
+      typeof o.edition_count === 'number' && Number.isFinite(o.edition_count)
+        ? o.edition_count
+        : undefined;
 
     let description = stripHtmlAndNormalizeText(firstSentence, 380);
+    let hasSyntheticDescription = false;
     if (!description && (authors.length > 0 || subjects.length > 0)) {
+      hasSyntheticDescription = true;
       const parts: string[] = [];
       if (authors.length > 0) parts.push(`Autoria: ${authors.join(', ')}`);
       if (year) parts.push(`Primeira publicação: ${year}`);
+      if (publishers.length > 0) parts.push(`Editora: ${publishers[0]}`);
       if (subjects.length > 0) parts.push(`Assuntos: ${subjects.slice(0, 4).join(', ')}`);
       description = parts.join(' · ');
     }
+
+    const editionBits: string[] = [];
+    if (year) editionBits.push(`1ª pub. ${year}`);
+    if (editionCount && editionCount > 1) {
+      editionBits.push(`${editionCount} edições`);
+    }
+    if (publishers.length > 0) editionBits.push(publishers[0]);
+    const editionInfo = editionBits.length > 0 ? editionBits.join(' · ') : undefined;
+
+    const normalizedLangs = languages.map((l) => l.trim().toLowerCase());
+    const hasPortuguese = normalizedLangs.some(
+      (l) => l === 'por' || l === 'pt' || l === 'pt-br' || l === 'portuguese',
+    );
+    const hasEnglish = normalizedLangs.some((l) => l === 'eng' || l === 'en');
+    const resolvedLanguage: NormalizedSyncRecord['language'] = hasPortuguese
+      ? 'pt'
+      : hasEnglish
+        ? 'en'
+        : source.language;
+
+    const coverId =
+      typeof o.cover_i === 'number' &&
+      Number.isFinite(o.cover_i) &&
+      o.cover_i > 0
+        ? Math.trunc(o.cover_i)
+        : undefined;
+    const coverUrl = coverId
+      ? `https://covers.openlibrary.org/b/id/${coverId}-M.jpg`
+      : undefined;
 
     const workId = key.replace(/^\/works\//, '');
     const url = key.startsWith('/works/')
@@ -646,9 +705,14 @@ export function normalizeOpenLibraryJson(
       title,
       description,
       author: authors.join(', ') || undefined,
+      publisher: publishers[0] || undefined,
+      editionInfo,
+      detectedLanguages: normalizedLangs,
+      hasSyntheticDescription,
+      coverUrl,
       rawUrl: url,
       publishedAt: normalizePublishedDate(year),
-      language: source.language,
+      language: resolvedLanguage,
       rawTopics: subjects,
       fetchedAt,
     });

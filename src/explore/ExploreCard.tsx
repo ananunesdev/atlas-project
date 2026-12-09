@@ -130,10 +130,30 @@ export function ExploreCard({
       <div className="ex-card-foot">
         <div className="ex-card-meta">
           <span className="ex-source">{item.source}</span>
+          {item.type === 'livro' &&
+            item.publisher &&
+            !item.source.includes(item.publisher) && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>{item.publisher}</span>
+              </>
+            )}
           {item.publishedAt && (
             <>
               <span aria-hidden="true">·</span>
               <span>{formatPublishedDate(item.publishedAt)}</span>
+            </>
+          )}
+          {item.type === 'livro' && item.language && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>
+                {item.language === 'pt'
+                  ? 'Português'
+                  : item.language === 'en'
+                    ? 'Inglês'
+                    : 'Multilíngue'}
+              </span>
             </>
           )}
           {isDemo && (
